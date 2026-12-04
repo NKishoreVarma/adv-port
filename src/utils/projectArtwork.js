@@ -426,23 +426,251 @@ export function createLabPreviewDataUrl(exp) {
   ctx.fillStyle = accent;
 
   if (exp.slug === "vector-field") {
-    // Oriented HNSW cosine lattice
-    for (let ix = 0; ix < 11; ix++) {
-      for (let iy = 0; iy < 7; iy++) {
-        const x = 90 + ix * 62;
-        const y = 85 + iy * 68;
-        const a = Math.atan2(h * 0.44 - y, w * 0.54 - x) + Math.sin(ix * 0.5) * 0.25;
-        ctx.globalAlpha = 0.28 + ((ix + iy) % 3) * 0.22;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(x - Math.cos(a) * 14, y - Math.sin(a) * 14);
-        ctx.lineTo(x + Math.cos(a) * 14, y + Math.sin(a) * 14);
-        ctx.stroke();
+    // Glowing Event-Horizon Wormhole Shader + orbital accretion disc
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    const halo = ctx.createRadialGradient(cx, cy, 40, cx, cy, 290);
+    halo.addColorStop(0, "rgba(255, 224, 150, 0.92)");
+    halo.addColorStop(0.28, "rgba(182, 130, 210, 0.48)");
+    halo.addColorStop(0.6, "rgba(106, 175, 160, 0.22)");
+    halo.addColorStop(1, "rgba(12, 13, 15, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 310, 175, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tilted luminous warp ring
+    ctx.strokeStyle = "rgba(255, 232, 175, 0.86)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 260, 74, -0.08, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner gravitational core + rainbow diffraction rim
+    const core = ctx.createRadialGradient(cx, cy, 26, cx, cy, 108);
+    core.addColorStop(0, "#030304");
+    core.addColorStop(0.72, "#070709");
+    core.addColorStop(0.86, "#e8d7f5");
+    core.addColorStop(0.95, "#ffd591");
+    core.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 108, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (exp.slug === "paper-posters") {
+    // Three curved skewed Swiss paper posters ("06", "07", crimson stock)
+    const cards = [
+      { x: 115, y: 210, w: 185, h: 255, rot: -0.22, bg: "#d9342b", num: "", fg: "#ffffff" },
+      { x: 315, y: 150, w: 205, h: 280, rot: -0.14, bg: "#141517", num: "06", fg: "#2ef266" },
+      { x: 545, y: 105, w: 175, h: 240, rot: -0.09, bg: "#c92b24", num: "07", fg: "#ffffff" },
+    ];
+    cards.forEach((p, idx) => {
+      ctx.save();
+      ctx.translate(p.x + p.w * 0.5, p.y + p.h * 0.5);
+      ctx.rotate(p.rot);
+      ctx.shadowColor = "rgba(0,0,0,0.6)";
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 16;
+      const g = ctx.createLinearGradient(-p.w / 2, -p.h / 2, p.w / 2, p.h / 2);
+      g.addColorStop(0, p.bg);
+      g.addColorStop(1, idx === 1 ? "#24262b" : "#991e1a");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.roundRect(-p.w / 2, -p.h / 2, p.w, p.h, 8);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      if (p.num) {
+        ctx.fillStyle = p.fg;
+        ctx.font = "700 112px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(p.num, 0, 8);
+      } else {
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.font = "500 22px sans-serif";
+        ctx.fillText("systems", -45, 72);
       }
+      ctx.restore();
+    });
+  } else if (exp.slug === "threejs-scene") {
+    // High-precision monochrome architectural wireframe crane / beacon
+    ctx.strokeStyle = "rgba(225, 228, 232, 0.36)";
+    ctx.lineWidth = 1.25;
+    for (let i = -5; i <= 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + i * 36, 480);
+      ctx.lineTo(w * 0.5 + i * 95, 575);
+      ctx.stroke();
     }
-    drawSphere3D(ctx, w * 0.54, h * 0.44, 24, "#ffffff", accent, "#0c1412");
+    ctx.strokeStyle = "rgba(240, 242, 245, 0.72)";
+    ctx.lineWidth = 1.4;
+    for (let y = 110; y <= 490; y += 26) {
+      ctx.strokeRect(368, y, 42, 26);
+      ctx.beginPath();
+      ctx.moveTo(368, y);
+      ctx.lineTo(410, y + 26);
+      ctx.moveTo(410, y);
+      ctx.lineTo(368, y + 26);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(368, 128);
+    ctx.lineTo(548, 118);
+    ctx.lineTo(410, 210);
+    ctx.moveTo(368, 128);
+    ctx.lineTo(255, 195);
+    ctx.moveTo(368, 225);
+    ctx.lineTo(255, 195);
+    ctx.stroke();
+    ctx.strokeRect(508, 134, 48, 72);
+    const bulb = ctx.createRadialGradient(532, 170, 4, 532, 170, 54);
+    bulb.addColorStop(0, "rgba(255,255,255,0.6)");
+    bulb.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = bulb;
+    ctx.beginPath();
+    ctx.arc(532, 170, 54, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (exp.slug === "dynamic-scrollbar") {
+    // Dashed wireframe browser slab + floating pill telemetry rail on right edge
+    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 7]);
+    ctx.beginPath();
+    ctx.roundRect(145, 70, 460, 460, 28);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const px = 574;
+    const py = 128;
+    ctx.fillStyle = "#08090a";
+    ctx.strokeStyle = "rgba(255,255,255,0.2)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(px, py, 64, 210, 32);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(px + 32, py + 42, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(224,106,74,0.85)";
+    ctx.font = "700 13px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("64%", px + 32, py + 47);
+    for (let d = 0; d < 6; d++) {
+      ctx.fillStyle = d === 0 ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.18)";
+      ctx.beginPath();
+      ctx.arc(px + 32, py + 82 + d * 20, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (exp.slug === "pocket-pal") {
+    // Isometric handheld dark inference monitor deck + crisp white face buttons
+    ctx.save();
+    ctx.translate(w * 0.48, h * 0.5);
+    ctx.rotate(-0.08);
+    ctx.shadowColor = "rgba(0,0,0,0.65)";
+    ctx.shadowBlur = 32;
+    ctx.fillStyle = "#202327";
+    ctx.strokeStyle = "rgba(255,255,255,0.2)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-130, -195, 270, 380, 24);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#dbd8ce";
+    ctx.beginPath();
+    ctx.roundRect(-105, -168, 220, 175, 10);
+    ctx.fill();
+    ctx.fillStyle = "#3a403a";
+    ctx.font = "600 16px monospace";
+    ctx.fillText("INFER:: 4.2ms", -84, -125);
+    ctx.fillText("KV:: READY", -84, -96);
+    const btns = [
+      [0, 62],
+      [-52, 108],
+      [52, 108],
+      [0, 154],
+      [-92, 160],
+      [92, 160],
+    ];
+    btns.forEach(([bx, by], i) => {
+      ctx.fillStyle = "#f2f2f0";
+      ctx.beginPath();
+      ctx.arc(bx - 12, by, i >= 4 ? 14 : 21, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  } else if (exp.slug === "live-cursors") {
+    // Dashed cubic-bezier peer trajectories + pastel pill handles + cursors
+    const peers = [
+      { label: "soft otter", bg: "#5b6ee1", x: 180, y: 215, tx: 375, ty: 195 },
+      { label: "quiet lynx", bg: "#d99b38", x: 475, y: 145, tx: 650, ty: 265 },
+      { label: "space hare", bg: "#9e98e6", x: 420, y: 405, tx: 235, ty: 380 },
+    ];
+    peers.forEach((p, idx) => {
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(p.x - 140, p.y + (idx === 1 ? -90 : 80));
+      ctx.bezierCurveTo(p.x - 40, p.y - 45, p.tx - 60, p.ty + 40, p.x, p.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = p.bg;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 16, p.y - 26);
+      ctx.lineTo(p.x - 16, p.y - 4);
+      ctx.lineTo(p.x - 3, p.y - 12);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.roundRect(p.x, p.y - 18, 175, 44, 22);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "600 22px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(p.label, p.x + 88, p.y + 5);
+    });
+  } else if (exp.slug === "rotating-gallery") {
+    // Circular 3D photo plate ring
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    const tones = ["#b33939", "#3c6382", "#78e08f", "#e58e26", "#f8efba", "#d1ccc0", "#6a89cc", "#b71540", "#38ada9", "#f6b93b"];
+    tones.forEach((tone, i) => {
+      const ang = (i / tones.length) * Math.PI * 2;
+      const rx = cx + Math.cos(ang) * 145;
+      const ry = cy + Math.sin(ang) * 145;
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(ang + Math.PI * 0.5);
+      ctx.fillStyle = tone;
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-36, -44, 72, 88, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+  } else if (exp.slug === "tactile-dial") {
+    const cx = w * 0.5;
+    const cy = h * 0.48;
+    for (let i = 0; i < 42; i++) {
+      const a = (i / 42) * Math.PI * 2;
+      const hot = i >= 35 || i <= 2;
+      ctx.globalAlpha = hot ? 0.96 : 0.28;
+      ctx.strokeStyle = hot ? accent : "#ffffff";
+      ctx.lineWidth = hot ? 4.5 : 1.8;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 126, cy + Math.sin(a) * 126);
+      ctx.lineTo(cx + Math.cos(a) * (hot ? 182 : 154), cy + Math.sin(a) * (hot ? 182 : 154));
+      ctx.stroke();
+    }
+    drawSphere3D(ctx, cx, cy, 46, "#ffffff", accent, "#1d100c");
   } else if (exp.slug === "neural-gate") {
-    // Sparse MLP layer topology
     const layers = [4, 7, 7, 3];
     const pts = layers.map((n, li) =>
       Array.from({ length: n }, (_, ni) => ({
@@ -469,40 +697,7 @@ export function createLabPreviewDataUrl(exp) {
       ctx.arc(p.x, p.y, p.active ? 9 : 5, 0, Math.PI * 2);
       ctx.fill();
     });
-  } else if (exp.slug === "tactile-dial") {
-    // Precision detent wheel notched ticks
-    const cx = w * 0.5;
-    const cy = h * 0.45;
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * Math.PI * 2;
-      const hot = i >= 30 || i <= 2;
-      ctx.globalAlpha = hot ? 0.95 : 0.28;
-      ctx.lineWidth = hot ? 4 : 1.8;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 124, cy + Math.sin(a) * 124);
-      ctx.lineTo(cx + Math.cos(a) * (hot ? 174 : 148), cy + Math.sin(a) * (hot ? 174 : 148));
-      ctx.stroke();
-    }
-    drawSphere3D(ctx, cx, cy, 42, "#ffffff", accent, "#1d100c");
-  } else if (exp.slug === "spring-matrix") {
-    // Coupled particle displacement grid
-    for (let ix = 0; ix < 12; ix++) {
-      for (let iy = 0; iy < 8; iy++) {
-        const bx = 95 + ix * 56;
-        const by = 80 + iy * 58;
-        const d = Math.hypot(bx - w * 0.52, by - h * 0.46);
-        const shift = Math.max(0, 1 - d / 260) * 24;
-        const ang = Math.atan2(by - h * 0.46, bx - w * 0.52);
-        const x = bx + Math.cos(ang) * shift;
-        const y = by + Math.sin(ang) * shift;
-        ctx.globalAlpha = 0.25 + (shift / 24) * 0.72;
-        ctx.beginPath();
-        ctx.arc(x, y, 4 + (shift / 24) * 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
   } else if (exp.slug === "agent-graph") {
-    // MCP planner / retriever / verifier ring
     const labels = ["PLAN", "RAG", "TOOL", "MCP", "VERIFY"];
     const nodes = labels.map((lbl, i) => {
       const a = (i / labels.length) * Math.PI * 2 - Math.PI * 0.5;
@@ -531,48 +726,18 @@ export function createLabPreviewDataUrl(exp) {
       ctx.textAlign = "center";
       ctx.fillText(n.lbl, n.x, n.y + 4);
     });
-  } else if (exp.slug === "kinetic-type") {
-    // Displaced typographic baseline grid
+  } else {
     const glyphs = [..."KINETIC::VARMA"];
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     glyphs.forEach((ch, idx) => {
       const gx = 92 + idx * 47;
       const offset = Math.sin(idx * 0.55) * 46;
-      ctx.globalAlpha = idx >= 4 && idx <= 8 ? 0.96 : 0.4;
+      ctx.globalAlpha = idx >= 4 && idx <= 8 ? 0.96 : 0.42;
       ctx.fillStyle = idx === 7 ? "#f7f7f7" : accent;
       ctx.font = `600 ${idx === 7 ? 74 : 52}px sans-serif`;
-      ctx.fillText(ch, gx, h * 0.46 + offset);
+      ctx.fillText(ch, gx, h * 0.48 + offset);
     });
-  } else if (exp.slug === "live-cursors") {
-    // Multi-peer smooth curved trajectories
-    for (let p = 0; p < 5; p++) {
-      ctx.globalAlpha = 0.25 + p * 0.14;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(90, 120 + p * 70);
-      ctx.bezierCurveTo(280, 50 + p * 60, 480, 460 - p * 50, 680, 160 + p * 55);
-      ctx.stroke();
-      const px = 420 + p * 54;
-      const py = 210 + ((p % 2) * 2 - 1) * 44;
-      ctx.globalAlpha = 0.95;
-      ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(px + 18, py + 14);
-      ctx.lineTo(px + 6, py + 17);
-      ctx.closePath();
-      ctx.fill();
-    }
-  } else {
-    // Orbital Shader spectral dispersion rings
-    for (let i = 0; i < 9; i++) {
-      ctx.globalAlpha = 0.25 + (i % 3) * 0.22;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.44, 34 + i * 24, i * 0.5, i * 0.5 + Math.PI * 1.45);
-      ctx.stroke();
-    }
-    drawSphere3D(ctx, w * 0.5, h * 0.44, 42, "#ffffff", accent, "#111a18");
   }
   ctx.restore();
 
