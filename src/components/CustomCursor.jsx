@@ -23,7 +23,10 @@ export default function CustomCursor() {
       tx = e.clientX;
       ty = e.clientY;
       const target = e.target;
-      const customLabel = target?.closest?.("[data-cursor-label]")?.getAttribute("data-cursor-label");
+      const customEl = target?.closest?.("[data-cursor-label], [data-cursor]");
+      const customLabel =
+        customEl?.getAttribute("data-cursor-label") ||
+        customEl?.getAttribute("data-cursor");
       if (customLabel) {
         setLabel(customLabel);
         setMode("hover");
@@ -50,6 +53,11 @@ export default function CustomCursor() {
       tx = -120;
       ty = -120;
       setLabel("");
+      setMode("default");
+    };
+    const onRouteReveal = () => {
+      setLabel("");
+      setMode("default");
     };
 
     const tick = () => {
@@ -63,6 +71,7 @@ export default function CustomCursor() {
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
     window.addEventListener("pointerup", onUp, { passive: true });
+    window.addEventListener("veil:reveal", onRouteReveal);
     document.addEventListener("mouseleave", onLeave);
 
     return () => {
@@ -70,6 +79,7 @@ export default function CustomCursor() {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("veil:reveal", onRouteReveal);
       document.removeEventListener("mouseleave", onLeave);
     };
   }, []);

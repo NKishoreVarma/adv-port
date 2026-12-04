@@ -1462,14 +1462,23 @@ select {
   gap: 6px;
 }
 .k-cursor__dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--ink);
-  transition: transform 0.25s var(--ease-out-expo), opacity 0.2s var(--ease-out-quad);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 28%, transparent),
+    0 0 12px color-mix(in srgb, #9dc2ff 35%, transparent);
+  transition:
+    transform 0.28s var(--ease-out-expo),
+    box-shadow 0.28s var(--ease-out-expo),
+    opacity 0.2s var(--ease-out-quad);
 }
 .k-cursor.is-hover .k-cursor__dot {
-  transform: scale(1.65);
+  transform: scale(1.75);
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--ink) 45%, transparent),
+    0 0 18px color-mix(in srgb, #b89eff 42%, transparent);
 }
 .k-cursor.is-grabbing .k-cursor__dot {
   transform: scale(0.7);

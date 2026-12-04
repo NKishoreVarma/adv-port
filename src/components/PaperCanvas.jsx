@@ -8,19 +8,77 @@ void main() {
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
-const FRAG = `#version 300 es
+// Ping-pong fluid trail simulation shader (advection + Laplacian decay + pointer wake + shockwave rings)
+const SIM_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+
+uniform sampler2D uPrev;
+uniform vec2 uTexel;
+uniform vec2 uSplat;
+uniform vec2 uDir;
+uniform float uForce;
+uniform float uRadius;
+uniform float uAspect;
+uniform vec4 uRing0;
+uniform vec4 uRing1;
+uniform vec4 uRing2;
+uniform float uTimeSec;
+
+float ringDeposit(vec4 r, vec2 uv, float asp, float nowSec) {
+  if (r.z <= 0.0) return 0.0;
+  float age = (nowSec - r.z) / 1.85;
+  if (age < 0.0 || age > 1.0) return 0.0;
+  vec2 d = (uv - r.xy) * vec2(asp, 1.0);
+  float dist = length(d);
+  float rad = age * r.w;
+  float band = (dist - rad) / 0.036;
+  return exp(-band * band) * (1.0 - age) * 0.65;
+}
+
+void main() {
+  vec2 uv = vUv - uDir * uTexel * 0.65;
+  float c = texture(uPrev, uv).r;
+  float n = texture(uPrev, uv + vec2(0.0, uTexel.y)).r;
+  float s = texture(uPrev, uv - vec2(0.0, uTexel.y)).r;
+  float e = texture(uPrev, uv + vec2(uTexel.x, 0.0)).r;
+  float w = texture(uPrev, uv - vec2(uTexel.x, 0.0)).r;
+
+  // Smooth diffusion + exponential tail fade
+  float diffused = c * 0.72 + (n + s + e + w) * 0.07;
+  float v = diffused * 0.952;
+
+  // Pointer wake deposit
+  if (uForce > 0.001) {
+    vec2 d = (vUv - uSplat) * vec2(uAspect, 1.0);
+    v += uForce * exp(-dot(d, d) / max(uRadius * uRadius, 0.0004));
+  }
+
+  // Click shockwaves deposit energy into the fluid field
+  v += ringDeposit(uRing0, vUv, uAspect, uTimeSec);
+  v += ringDeposit(uRing1, vUv, uAspect, uTimeSec);
+  v += ringDeposit(uRing2, vUv, uAspect, uTimeSec);
+
+  outColor = vec4(clamp(v, 0.0, 1.0), 0.0, 0.0, 1.0);
+}`;
+
+// Main background shader: Deep-space prismatic eclipse + optical diffraction starfield + Carter halftone & fold grain
+const MAIN_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 out vec4 outColor;
 
 uniform vec2 uRes;
-uniform float uTime;
+uniform float uTimeSec;
 uniform float uScroll;
 uniform vec3 uPaper;
 uniform vec3 uInk;
 uniform float uDark;
 uniform vec2 uMouse;
 uniform float uForce;
+uniform sampler2D uTrail;
+uniform vec2 uTrailTexel;
 uniform vec4 uRing0;
 uniform vec4 uRing1;
 uniform vec4 uRing2;
@@ -31,15 +89,20 @@ float hash(vec2 p) {
   return fract(p.x * p.y);
 }
 
+vec2 hash22(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+
 float noise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  float a = hash(i);
-  float b = hash(i + vec2(1.0, 0.0));
-  float c = hash(i + vec2(0.0, 1.0));
-  float d = hash(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  return mix(
+    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
 }
 
 float fbm(vec2 p) {
@@ -47,58 +110,132 @@ float fbm(vec2 p) {
   float a = 0.5;
   for (int i = 0; i < 4; i++) {
     v += a * noise(p);
-    p *= 2.04;
+    p *= 2.03;
     a *= 0.5;
   }
   return v;
 }
 
-float ringTerm(vec4 r, vec2 uv, float asp, float now) {
+// Star layer with 4-point optical diffraction spikes revealed cleanly under wake & subtle resting glint
+float starLayer(vec2 uv, float scale, float wakeMask, float timeSec) {
+  vec2 gv = fract(uv * scale) - 0.5;
+  vec2 id = floor(uv * scale);
+  vec2 rnd = hash22(id);
+  float threshold = mix(0.94, 0.68, clamp(wakeMask * 1.4, 0.0, 1.0));
+  if (rnd.x < threshold) return 0.0;
+
+  vec2 offs = (rnd - 0.5) * 0.68;
+  vec2 d = gv - offs;
+  float dist = length(d);
+
+  // Sharp pinpoint core
+  float twinkle = 0.8 + 0.2 * sin(timeSec * 1.6 + rnd.y * 40.0);
+  float core = smoothstep(0.065, 0.0, dist) * twinkle;
+
+  // 4-point prismatic optical spike (stronger when cursor wake activates it)
+  float sp1 = exp(-abs(d.x) * 48.0) * exp(-abs(d.y) * 5.2);
+  float sp2 = exp(-abs(d.y) * 48.0) * exp(-abs(d.x) * 5.2);
+  float rotSp1 = exp(-abs(d.x * 0.707 - d.y * 0.707) * 54.0) * exp(-abs(d.x * 0.707 + d.y * 0.707) * 6.0);
+  float spikes = (sp1 + sp2 + rotSp1 * 0.55) * (0.14 + 0.95 * wakeMask);
+
+  return (core * 0.75 + spikes) * (0.45 + 0.55 * rnd.y);
+}
+
+// Prismatic spectrum helper inspired by optical lens flare diffraction
+vec3 prismColor(float phase) {
+  vec3 c0 = vec3(0.56, 0.78, 1.00); // cosmic ice blue
+  vec3 c1 = vec3(0.84, 0.72, 1.00); // soft ultraviolet
+  vec3 c2 = vec3(0.99, 0.72, 0.55); // solar amber-peach
+  float t = fract(phase);
+  if (t < 0.333) return mix(c0, c1, t * 3.0);
+  if (t < 0.666) return mix(c1, c2, (t - 0.333) * 3.0);
+  return mix(c2, c0, (t - 0.666) * 3.0);
+}
+
+float ringWave(vec4 r, vec2 uv, float asp, float nowSec) {
   if (r.z <= 0.0) return 0.0;
-  float age = (now - r.z) / 1900.0;
+  float age = (nowSec - r.z) / 1.85;
   if (age < 0.0 || age > 1.0) return 0.0;
-  vec2 d = (uv - r.xy);
-  d.x *= asp;
+  vec2 d = (uv - r.xy) * vec2(asp, 1.0);
   float dist = length(d);
   float rad = age * r.w;
-  float band = exp(-pow((dist - rad) * 26.0, 2.0));
-  return band * (1.0 - age) * 0.45;
+  return exp(-pow((dist - rad) * 30.0, 2.0)) * (1.0 - age);
 }
 
 void main() {
   float asp = uRes.x / max(uRes.y, 1.0);
   vec2 px = vUv * uRes;
-  vec2 uvS = vec2(vUv.x * asp, vUv.y + uScroll * 0.00018);
+  vec2 centered = (vUv - 0.5) * vec2(asp, 1.0);
+  vec2 parallax = (uMouse - 0.5) * vec2(asp, 1.0) * 0.035;
+  vec2 spaceUv = centered + parallax + vec2(0.0, uScroll * 0.00012);
 
-  // Archival paper tooth & felt fibers
-  float tooth = (hash(px * 0.85) - 0.5) * mix(0.055, 0.036, uDark);
-  float felt = (fbm(uvS * 11.0) - 0.5) * mix(0.035, 0.022, uDark);
-  float crumple = (fbm(uvS * 2.8 + 4.2) - 0.5) * mix(0.018, 0.012, uDark);
+  // Sample smoothed cursor fluid trail + spatial gradient for clean prismatic refraction
+  float trail = texture(uTrail, vUv).r;
+  float txR = texture(uTrail, vUv + vec2(uTrailTexel.x, 0.0)).r;
+  float txL = texture(uTrail, vUv - vec2(uTrailTexel.x, 0.0)).r;
+  float tyU = texture(uTrail, vUv + vec2(0.0, uTrailTexel.y)).r;
+  float tyD = texture(uTrail, vUv - vec2(0.0, uTrailTexel.y)).r;
+  vec2 gradT = vec2(txR - txL, tyU - tyD) * 4.5;
 
-  // Subtle folded sheet creases (quarter & half folds)
-  float fy = abs(vUv.y - 0.37) - 0.002;
-  float fx = abs(vUv.x - 0.58) - 0.002;
-  float creaseY = smoothstep(0.008, 0.0, abs(fy + (noise(uvS * 6.0) - 0.5) * 0.004));
-  float creaseX = smoothstep(0.006, 0.0, abs(fx + (noise(uvS * 5.0 + 3.0) - 0.5) * 0.004));
-  float crease = (creaseY * 0.65 + creaseX * 0.45) * mix(0.032, 0.024, uDark);
+  // Live soft cursor halo (clean optical glow right around pointer)
+  vec2 md = (vUv - uMouse) * vec2(asp, 1.0);
+  float hoverAura = exp(-dot(md, md) * 18.0) * (0.18 + uForce * 1.45);
+  float rings = ringWave(uRing0, vUv, asp, uTimeSec)
+              + ringWave(uRing1, vUv, asp, uTimeSec)
+              + ringWave(uRing2, vUv, asp, uTimeSec);
+  float wakeEnergy = clamp(trail + hoverAura * 0.55 + rings * 0.65, 0.0, 1.0);
 
-  // Subtle pointer wake & click ripple
-  vec2 md = (vUv - uMouse);
-  md.x *= asp;
-  float wake = exp(-dot(md, md) * 14.0) * uForce * 0.04;
-  float rings = ringTerm(uRing0, vUv, asp, uTime)
-              + ringTerm(uRing1, vUv, asp, uTime)
-              + ringTerm(uRing2, vUv, asp, uTime);
+  // Architectural paper tooth & micro-fold seams preserved gently across both themes
+  float tooth = (hash(px * 0.9) - 0.5) * mix(0.045, 0.024, uDark);
+  float felt = (fbm(spaceUv * 5.0) - 0.5) * mix(0.028, 0.015, uDark);
+  float fy = abs(vUv.y - 0.37) - 0.0018;
+  float fx = abs(vUv.x - 0.58) - 0.0018;
+  float crease = (smoothstep(0.006, 0.0, abs(fy)) * 0.5 + smoothstep(0.005, 0.0, abs(fx)) * 0.35) * mix(0.026, 0.014, uDark);
 
-  // Halftone dot micro-grid modulated by wake + rings
-  vec2 cell = fract(px / 7.0) - 0.5;
-  float dotMask = smoothstep(0.28, 0.05, length(cell));
-  float ht = dotMask * (wake * 0.9 + rings * 0.55) * mix(0.35, 0.25, uDark);
+  // ── 1. DARK SPACE PRISMATIC ECLIPSE + DIFFRACTION STARFIELD (Image 1 & 2) ──
+  // Deep midnight void with subtle radial contrast (readable behind UI at all times)
+  float vignette = smoothstep(1.35, 0.15, length(centered));
+  vec3 voidCol = mix(uPaper * 0.72, uPaper * 0.96, vignette * 0.65);
 
-  vec3 col = uPaper + tooth + felt + crumple;
-  col = mix(col, uInk, crease + ht);
-  col += (wake + rings * 0.06) * (uDark > 0.5 ? 1.0 : -0.4);
+  // Subtle curved Eclipse Halo & Caustic Beam in upper-right void (Image 1 mood)
+  vec2 eclipseCenter = vec2(asp * 0.24, 0.34) - parallax * 0.8;
+  float eDist = length(spaceUv - eclipseCenter);
+  float eclipseRing = exp(-pow((eDist - 0.42) * 26.0, 2.0));
+  float beamAngle = dot(normalize(spaceUv - eclipseCenter + 0.0001), normalize(vec2(-0.46, -0.88)));
+  float causticBeam = pow(max(0.0, beamAngle), 9.0) * smoothstep(0.95, 0.15, abs(eDist - 0.35));
+  float eDarkDisk = smoothstep(0.39, 0.34, eDist);
+  float eGlow = (eclipseRing * 0.11 + causticBeam * 0.09) * (1.0 - eDarkDisk * 0.75);
+  vec3 eclipseCol = mix(vec3(0.76, 0.80, 0.96), vec3(0.96, 0.96, 1.0), 0.45);
+  voidCol = mix(voidCol, voidCol * 0.55, eDarkDisk * 0.45);
+  voidCol += eclipseCol * eGlow * (1.0 + wakeEnergy * 0.6);
 
+  // Fine pinpoint starfield + chromatic diffraction spikes awakened inside cursor aura
+  float s0 = starLayer(spaceUv + gradT * 0.008, 9.0, wakeEnergy, uTimeSec);
+  float s1 = starLayer(spaceUv * 1.4 - vec2(uTimeSec * 0.002, 0.0), 16.0, wakeEnergy, uTimeSec * 0.8);
+  vec3 prism = prismColor(atan(md.y, md.x) / 6.28318 + length(gradT) * 0.35 + uTimeSec * 0.04);
+  vec3 starCol = mix(vec3(0.90, 0.93, 1.0), prism, clamp(wakeEnergy * 1.15, 0.0, 0.85));
+  voidCol += starCol * (s0 * 0.28 + s1 * 0.16);
+
+  // Crisp optical cursor chromatic caustic & 45° halftone print resolution inside the wake
+  mat2 R45 = mat2(0.7071, 0.7071, -0.7071, 0.7071);
+  vec2 hp = (R45 * px) / 7.5;
+  float htDot = smoothstep(0.30, 0.06, length(fract(hp) - 0.5));
+  float wakeRim = smoothstep(0.03, 0.45, trail) * (1.0 - smoothstep(0.45, 0.95, trail));
+  vec3 auraGlow = prism * (trail * 0.11 + hoverAura * 0.14 + wakeRim * 0.12 + rings * 0.18);
+  voidCol += auraGlow;
+  voidCol += prism * htDot * (trail * 0.09 + rings * 0.12);
+
+  // Subtle curved lens-flare rays rotating gently right at cursor aura
+  float rayAng = atan(md.y, md.x);
+  float flare = pow(abs(cos(rayAng * 2.0 + uTimeSec * 0.25)), 18.0) * exp(-length(md) * 7.5) * (0.04 + uForce * 0.35);
+  voidCol += prism * flare;
+
+  // ── 2. LIGHT ARCHIVAL PAPER MODE ──
+  vec3 lightCol = uPaper + tooth + felt;
+  lightCol = mix(lightCol, uInk, crease + htDot * (trail * 0.14 + rings * 0.18));
+  lightCol += prism * (trail * 0.04 + rings * 0.06);
+
+  vec3 col = mix(lightCol, voidCol + tooth * 0.65 - crease * 0.35, uDark);
   outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
@@ -114,6 +251,8 @@ export default function PaperCanvas({ theme }) {
   const stateRef = useRef({
     mouse: { x: 0.5, y: 0.5 },
     target: { x: 0.5, y: 0.5 },
+    prevMouse: { x: 0.5, y: 0.5 },
+    dir: { x: 0, y: 0 },
     force: 0,
     scroll: 0,
     rings: [],
@@ -130,9 +269,8 @@ export default function PaperCanvas({ theme }) {
     const s = stateRef.current;
     const isDark = theme !== "light";
     s.targetDark = isDark ? 1 : 0;
-    s.targetPaper = isDark ? [30 / 255, 30 / 255, 30 / 255] : [214 / 255, 214 / 255, 213 / 255];
+    s.targetPaper = isDark ? [24 / 255, 25 / 255, 30 / 255] : [214 / 255, 214 / 255, 213 / 255];
     s.targetInk = isDark ? [247 / 255, 247 / 255, 247 / 255] : [30 / 255, 30 / 255, 30 / 255];
-    // Also read CSS vars once mounted
     requestAnimationFrame(() => {
       const cs = getComputedStyle(document.documentElement);
       s.targetPaper = parseHexToRgb(cs.getPropertyValue("--paper"), s.targetPaper);
@@ -149,7 +287,7 @@ export default function PaperCanvas({ theme }) {
       antialias: false,
       depth: false,
       stencil: false,
-      powerPreference: "low-power",
+      powerPreference: "high-performance",
     });
     if (!gl) return;
 
@@ -160,33 +298,119 @@ export default function PaperCanvas({ theme }) {
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return null;
       return sh;
     };
-    const vs = compile(gl.VERTEX_SHADER, VERT);
-    const fs = compile(gl.FRAGMENT_SHADER, FRAG);
-    if (!vs || !fs) return;
 
-    const prog = gl.createProgram();
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+    const link = (fragSrc) => {
+      const vs = compile(gl.VERTEX_SHADER, VERT);
+      const fs = compile(gl.FRAGMENT_SHADER, fragSrc);
+      if (!vs || !fs) return null;
+      const p = gl.createProgram();
+      gl.attachShader(p, vs);
+      gl.attachShader(p, fs);
+      gl.linkProgram(p);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
+      return p;
+    };
+
+    const mainProg = link(MAIN_FRAG);
+    const simProg = link(SIM_FRAG);
+    if (!mainProg || !simProg) return;
 
     document.documentElement.setAttribute("data-paper-gl", "");
 
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-      gl.STATIC_DRAW
-    );
-    const loc = gl.getAttribLocation(prog, "aPos");
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-    const u = {};
-    ["uRes", "uTime", "uScroll", "uPaper", "uInk", "uDark", "uMouse", "uForce", "uRing0", "uRing1", "uRing2"].forEach(
-      (name) => (u[name] = gl.getUniformLocation(prog, name))
-    );
+    const setupVao = (prog) => {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      const loc = gl.getAttribLocation(prog, "aPos");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      return vao;
+    };
+    const mainVao = setupVao(mainProg);
+    const simVao = setupVao(simProg);
+
+    const uMain = {};
+    [
+      "uRes",
+      "uTimeSec",
+      "uScroll",
+      "uPaper",
+      "uInk",
+      "uDark",
+      "uMouse",
+      "uForce",
+      "uTrail",
+      "uTrailTexel",
+      "uRing0",
+      "uRing1",
+      "uRing2",
+    ].forEach((n) => (uMain[n] = gl.getUniformLocation(mainProg, n)));
+
+    const uSim = {};
+    [
+      "uPrev",
+      "uTexel",
+      "uSplat",
+      "uDir",
+      "uForce",
+      "uRadius",
+      "uAspect",
+      "uRing0",
+      "uRing1",
+      "uRing2",
+      "uTimeSec",
+    ].forEach((n) => (uSim[n] = gl.getUniformLocation(simProg, n)));
+
+    let trailTex = [null, null];
+    let trailFbo = [null, null];
+    let trailW = 240;
+    let trailH = 150;
+    let trailIdx = 0;
+
+    const allocTrail = () => {
+      trailW = Math.max(64, Math.ceil(window.innerWidth / 6));
+      trailH = Math.max(64, Math.ceil(window.innerHeight / 6));
+      for (let i = 0; i < 2; i++) {
+        if (trailTex[i]) gl.deleteTexture(trailTex[i]);
+        if (trailFbo[i]) gl.deleteFramebuffer(trailFbo[i]);
+
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, trailW, trailH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        trailTex[i] = tex;
+        trailFbo[i] = fbo;
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    };
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const w = Math.max(1, Math.round(window.innerWidth * dpr));
+      const h = Math.max(1, Math.round(window.innerHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        allocTrail();
+      }
+    };
+    resize();
 
     const s = stateRef.current;
     const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -196,30 +420,27 @@ export default function PaperCanvas({ theme }) {
     };
     mql.addEventListener?.("change", onReduce);
 
-    const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const w = Math.max(1, Math.round(window.innerWidth * dpr));
-      const h = Math.max(1, Math.round(window.innerHeight * dpr));
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-        gl.viewport(0, 0, w, h);
-      }
-    };
-    resize();
-
     const onPointerMove = (e) => {
       if (s.reduced) return;
-      s.target.x = e.clientX / Math.max(1, window.innerWidth);
-      s.target.y = 1 - e.clientY / Math.max(1, window.innerHeight);
-      s.force = Math.min(s.force + 0.08, 0.42);
+      const nx = e.clientX / Math.max(1, window.innerWidth);
+      const ny = 1 - e.clientY / Math.max(1, window.innerHeight);
+      const dx = nx - s.target.x;
+      const dy = ny - s.target.y;
+      const speed = Math.hypot(dx, dy);
+      if (speed > 0.0005) {
+        s.dir.x = s.dir.x * 0.65 + (dx / speed) * 0.35;
+        s.dir.y = s.dir.y * 0.65 + (dy / speed) * 0.35;
+      }
+      s.target.x = nx;
+      s.target.y = ny;
+      s.force = Math.min(s.force + Math.min(0.24, 0.04 + speed * 4.5), 0.55);
     };
 
     const onPointerDown = (e) => {
       if (s.reduced || e.button !== 0) return;
       if (
         e.target?.closest?.(
-          "a, button, input, select, textarea, label, [role='button'], [data-no-pulse]"
+          "a, button, input, select, textarea, label, summary, [role='button'], [data-no-pulse]"
         )
       ) {
         return;
@@ -228,7 +449,7 @@ export default function PaperCanvas({ theme }) {
       const y = 1 - e.clientY / Math.max(1, window.innerHeight);
       const asp = window.innerWidth / Math.max(1, window.innerHeight);
       const rMax = Math.hypot(Math.max(x, 1 - x) * asp, Math.max(y, 1 - y)) + 0.08;
-      s.rings.push([x, y, performance.now(), rMax]);
+      s.rings.push([x, y, performance.now() / 1000, rMax]);
       if (s.rings.length > 3) s.rings.shift();
     };
 
@@ -243,35 +464,68 @@ export default function PaperCanvas({ theme }) {
 
     let raf = 0;
     const render = () => {
-      const now = performance.now();
-      s.mouse.x += (s.target.x - s.mouse.x) * 0.14;
-      s.mouse.y += (s.target.y - s.mouse.y) * 0.14;
-      s.force *= 0.94;
+      const nowSec = performance.now() / 1000;
+      const asp = window.innerWidth / Math.max(1, window.innerHeight);
+
+      s.mouse.x += (s.target.x - s.mouse.x) * 0.16;
+      s.mouse.y += (s.target.y - s.mouse.y) * 0.16;
+      s.force *= 0.88;
       s.dark += (s.targetDark - s.dark) * 0.14;
       for (let i = 0; i < 3; i++) {
         s.paper[i] += (s.targetPaper[i] - s.paper[i]) * 0.14;
         s.ink[i] += (s.targetInk[i] - s.ink[i]) * 0.14;
       }
-      s.rings = s.rings.filter((r) => now - r[2] < 1950);
-
-      gl.useProgram(prog);
-      gl.uniform2f(u.uRes, canvas.width, canvas.height);
-      gl.uniform1f(u.uTime, now);
-      gl.uniform1f(u.uScroll, s.scroll);
-      gl.uniform3fv(u.uPaper, s.paper);
-      gl.uniform3fv(u.uInk, s.ink);
-      gl.uniform1f(u.uDark, s.dark);
-      gl.uniform2f(u.uMouse, s.mouse.x, s.mouse.y);
-      gl.uniform1f(u.uForce, s.force);
+      s.rings = s.rings.filter((r) => nowSec - r[2] < 1.9);
 
       const r0 = s.rings[0] || [0, 0, -1, 0];
       const r1 = s.rings[1] || [0, 0, -1, 0];
       const r2 = s.rings[2] || [0, 0, -1, 0];
-      gl.uniform4fv(u.uRing0, r0);
-      gl.uniform4fv(u.uRing1, r1);
-      gl.uniform4fv(u.uRing2, r2);
 
+      // Step 1: Ping-pong fluid trail FBO pass
+      const srcIdx = trailIdx;
+      const dstIdx = 1 - trailIdx;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, trailFbo[dstIdx]);
+      gl.viewport(0, 0, trailW, trailH);
+      gl.useProgram(simProg);
+      gl.bindVertexArray(simVao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, trailTex[srcIdx]);
+      gl.uniform1i(uSim.uPrev, 0);
+      gl.uniform2f(uSim.uTexel, 1 / trailW, 1 / trailH);
+      gl.uniform2f(uSim.uSplat, s.mouse.x, s.mouse.y);
+      gl.uniform2f(uSim.uDir, s.dir.x, s.dir.y);
+      gl.uniform1f(uSim.uForce, s.reduced ? 0 : s.force);
+      gl.uniform1f(uSim.uRadius, 0.068);
+      gl.uniform1f(uSim.uAspect, asp);
+      gl.uniform1f(uSim.uTimeSec, nowSec);
+      gl.uniform4fv(uSim.uRing0, r0);
+      gl.uniform4fv(uSim.uRing1, r1);
+      gl.uniform4fv(uSim.uRing2, r2);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      trailIdx = dstIdx;
+
+      // Step 2: Main composite pass to screen
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.useProgram(mainProg);
+      gl.bindVertexArray(mainVao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, trailTex[dstIdx]);
+      gl.uniform1i(uMain.uTrail, 0);
+      gl.uniform2f(uMain.uTrailTexel, 1 / trailW, 1 / trailH);
+      gl.uniform2f(uMain.uRes, canvas.width, canvas.height);
+      gl.uniform1f(uMain.uTimeSec, s.reduced ? 0 : nowSec);
+      gl.uniform1f(uMain.uScroll, s.scroll);
+      gl.uniform3fv(uMain.uPaper, s.paper);
+      gl.uniform3fv(uMain.uInk, s.ink);
+      gl.uniform1f(uMain.uDark, s.dark);
+      gl.uniform2f(uMain.uMouse, s.mouse.x, s.mouse.y);
+      gl.uniform1f(uMain.uForce, s.reduced ? 0 : s.force);
+      gl.uniform4fv(uMain.uRing0, r0);
+      gl.uniform4fv(uMain.uRing1, r1);
+      gl.uniform4fv(uMain.uRing2, r2);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
       raf = requestAnimationFrame(render);
     };
     raf = requestAnimationFrame(render);
@@ -283,8 +537,15 @@ export default function PaperCanvas({ theme }) {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerdown", onPointerDown, { capture: true });
       window.removeEventListener("scroll", onScroll);
+      for (let i = 0; i < 2; i++) {
+        if (trailTex[i]) gl.deleteTexture(trailTex[i]);
+        if (trailFbo[i]) gl.deleteFramebuffer(trailFbo[i]);
+      }
+      gl.deleteVertexArray(mainVao);
+      gl.deleteVertexArray(simVao);
       gl.deleteBuffer(buf);
-      gl.deleteProgram(prog);
+      gl.deleteProgram(mainProg);
+      gl.deleteProgram(simProg);
     };
   }, []);
 
