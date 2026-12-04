@@ -69,12 +69,12 @@
   --ease: var(--ease-out-expo);
   --ease-in-out: var(--ease-in-out-quart);
 
-  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: "DM Sans Variable", "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --fw-regular: 400;
-  --fw-body: 380;
-  --fw-medium: 580;
+  --fw-body: 400;
+  --fw-medium: 540;
   --fw-semibold: 600;
   --fw-mono-regular: 400;
   --fw-mono-medium: 500;
@@ -86,8 +86,8 @@
   --lh-body: 1.45;
   --lh-auto: normal;
 
-  --track-display: -0.042em;
-  --track-heading: -0.028em;
+  --track-display: -0.044em;
+  --track-heading: -0.03em;
   --track: -0.02em;
   --track-hud: -0.04em;
   --track-print: 0.08em;

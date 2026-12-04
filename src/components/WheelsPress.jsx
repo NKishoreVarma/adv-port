@@ -7,7 +7,7 @@ import {
   createProjectArtworkDataUrl,
   createProjectDepthDataUrl,
 } from "../utils/projectArtwork";
-import { ArrowRoll, RollText, SectionLabel } from "./Primitives";
+import { RollText, SectionLabel } from "./Primitives";
 import "../styles/wheels.scss";
 
 const SHEET_WARP_GLSL = `
@@ -45,8 +45,8 @@ const SHEET_WARP_GLSL = `
     p.z += uArc * sin(uv.x * PI) * (0.35 + 0.65 * uFocus);
 
     float w = (uVel + uJerk * 0.45) * uBend;
-    p.z += sin(uv.x * PI * 1.6 + uVel * 5.0) * sin(uv.y * PI) * w * 0.85;
-    p.z += sin(uv.y * PI) * w * 0.65;
+    p.z += sin(uv.x * PI * 1.6 + uVel * 5.0) * sin(uv.y * PI) * w * 0.8;
+    p.z += sin(uv.y * PI) * w * 0.6;
     p.x += (uv.y - 0.5) * uVel * uShear;
 
     float tv = mix(uv.y, uv.x, uTravelX) - 0.5;
@@ -104,12 +104,9 @@ const CARD_FRAG = `
   uniform float uDepthPar;
   uniform vec2 uPar;
   uniform float uVel;
-  uniform float uReveal;
   uniform float uSpoke;
   uniform float uLamp;
   uniform float uPulse;
-  uniform vec3 uPaper;
-  uniform vec3 uInk;
   varying vec2 vUv;
   varying vec3 vN;
   varying vec3 vVp;
@@ -146,7 +143,7 @@ const CARD_FRAG = `
     float dmin = min(nearE.x, nearE.y);
     uv = lensC + cc * (1.0 - k * dot(cc, cc)) / max(0.05, 1.0 - k * dmin * dmin);
 
-    float blur = abs(uVel) * 0.012 + (1.0 - uFocus) * 0.002;
+    float blur = abs(uVel) * 0.009;
     vec3 col;
     if (blur > 0.0005 || uPulse > 0.02) {
       vec2 radial = normalize(cc + 1e-4) * (0.003 * uPulse + blur * 0.5);
@@ -162,35 +159,18 @@ const CARD_FRAG = `
     vec3 L = normalize(vLp - vVp);
     vec3 H = normalize(V + L);
     float spec = pow(max(dot(normalize(vN), H), 0.0), uSheenK);
-    col += vec3(1.0) * spec * uSheen * uHover * 0.85;
+    float glaze = pow(1.0 - max(dot(normalize(vN), V), 0.0), 4.0) * 0.35;
+    col = mix(col, vec3(1.0), clamp((spec * uSheen + glaze * 0.25) * uHover, 0.0, 1.0));
 
-    // Cylinder lamp falloff & traveler construction-grid crossfade
-    float lampShade = 1.0 - uLamp * (1.0 - clamp(cos(uSpoke), 0.0, 1.0));
-    float hier = mix(1.0 - uDim, 1.0, uFocus);
-    col = mix(uPaper, col * lampShade, hier * uReveal);
+    // Cylinder lamp shading & focus hierarchy (keeps neighbor proof artwork visible and vibrant)
+    float lit = cos(clamp(uSpoke, -3.14159, 3.14159)) * 0.5 + 0.5;
+    col *= mix(1.0 - uLamp, 1.0, lit);
+    col *= mix(1.0 - uDim, 1.0, uFocus);
 
-    // Architectural wireframe grid for off-focus traveler sheets (matches Carter reference)
-    float gridFade = (1.0 - smoothstep(0.18, 0.72, uFocus)) * uReveal;
-    float wireAlpha = 1.0;
-    if (gridFade > 0.01) {
-      vec2 gp = vUv * vec2(12.0, 7.0);
-      vec2 gf = abs(fract(gp - 0.5) - 0.5) / max(fwidth(gp), vec2(0.001));
-      float gLine = 1.0 - min(min(gf.x, gf.y), 1.0);
-      float outerLine = 1.0 - smoothstep(0.0, aa * 2.2, abs(dist));
-      float wire = max(gLine * 0.45, outerLine * 0.75);
-      vec3 gridCol = mix(uPaper, uInk, wire * 0.65);
-      col = mix(col, gridCol, gridFade);
-      wireAlpha = mix(1.0, max(wire * 0.85, 0.06), gridFade);
-    }
+    // Subtle photographic paper grain
+    col += (hash(vUv * 512.0) - 0.5) * 0.028;
 
-    // Subtle film tooth
-    col += (hash(vUv * 512.0) - 0.5) * 0.025;
-
-    // Hairline border inside card edge
-    float border = smoothstep(-aa * 2.0, 0.0, dist) * (1.0 - smoothstep(0.0, aa, dist));
-    col = mix(col, mix(uPaper, uInk, 0.35), border * 0.55);
-
-    gl_FragColor = vec4(col, shape * wireAlpha * uReveal);
+    gl_FragColor = vec4(col, shape);
   }
 `;
 
@@ -258,6 +238,11 @@ function createRoundedRectShape(width, height, radius) {
   return s;
 }
 
+function wrapAngle(a, period) {
+  const w = ((a % period) + period) % period;
+  return w > period / 2 ? w - period : w;
+}
+
 function SplitDrumText({ text, turning }) {
   const words = useMemo(() => String(text).split(" "), [text]);
   let idx = 0;
@@ -296,11 +281,8 @@ export default function WheelsPress({ onHoverLabel }) {
   const [turning, setTurning] = useState(false);
 
   const activeProject = PROJECTS[activeIndex] || PROJECTS[0];
-
-  // Store procedural preview data URLs for fallback & classic row view
   const fallbackArtUrl = useMemo(() => createProjectArtworkDataUrl(activeProject), [activeProject]);
 
-  // Ref-bridged physics state for imperative wheel stepping from buttons / keys
   const pressApiRef = useRef({
     stepBy: () => {},
     toggleOpen: () => {},
@@ -314,7 +296,6 @@ export default function WheelsPress({ onHoverLabel }) {
     return () => mq.removeEventListener?.("change", sync);
   }, []);
 
-  // Main Three.js Two-Wheel Press effect
   useEffect(() => {
     if (reducedMotion || webglFailed) return;
     const stageEl = stageRef.current;
@@ -337,27 +318,29 @@ export default function WheelsPress({ onHoverLabel }) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.1;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 25);
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 16);
     camera.position.set(0, 0, 3.2);
 
-    // Subtle metallic studio lighting for the right die plates
-    const amb = new THREE.AmbientLight(0xffffff, 1.3);
+    // Lighting aligned with Carter's single-lamp press setup
+    const amb = new THREE.AmbientLight(0xffffff, 1.1);
     scene.add(amb);
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-    keyLight.position.set(2.2, 2.6, 3.4);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
+    keyLight.position.set(-1.6, 2.2, 2.8);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0xaad0c8, 1.1);
-    rimLight.position.set(-2.5, -1.5, 2.0);
+    const rimLight = new THREE.DirectionalLight(0x9bd2c8, 1.2);
+    rimLight.position.set(2.2, -1.4, 1.8);
     scene.add(rimLight);
 
-    const cardW = 0.72;
+    const kCount = PROJECTS.length; // 6 projects
+    const cardW = 0.7;
     const cardH = cardW / (16 / 9);
-    const slots = 9;
-    const wheelRadius = 1.14;
-    const angleStep = (Math.PI * 2) / slots;
+    const baseRadius = 1.14;
+    const slotsAround = 8.4; // angular cadence around the drum perimeter
+    const angleStep = (Math.PI * 2) / slotsAround;
+    const fullTurn = kCount * angleStep;
 
     const leftWheel = new THREE.Group();
     const rightWheel = new THREE.Group();
@@ -368,18 +351,18 @@ export default function WheelsPress({ onHoverLabel }) {
     const proofGeom = new THREE.PlaneGeometry(cardW, cardH, 24, 16);
     const ringGeom = new THREE.PlaneGeometry(cardW * 1.06, cardH * 1.09, 24, 16);
 
-    const dieSide = 0.31;
-    const dieShape = createRoundedRectShape(dieSide, dieSide, 0.045);
+    const dieSide = 0.3;
+    const dieShape = createRoundedRectShape(dieSide, dieSide, 0.028);
     const dieGeom = new THREE.ExtrudeGeometry(dieShape, {
-      depth: 0.022,
+      depth: 0.026,
       bevelEnabled: true,
-      bevelThickness: 0.008,
-      bevelSize: 0.008,
+      bevelThickness: 0.007,
+      bevelSize: 0.007,
       bevelSegments: 4,
       curveSegments: 12,
     });
     dieGeom.center();
-    const emblemPlane = new THREE.PlaneGeometry(dieSide * 0.78, dieSide * 0.78);
+    const emblemPlane = new THREE.PlaneGeometry(dieSide * 0.88, dieSide * 0.88);
 
     const projectTextures = PROJECTS.map((proj) => {
       const artTex = textureLoader.load(createProjectArtworkDataUrl(proj));
@@ -392,28 +375,11 @@ export default function WheelsPress({ onHoverLabel }) {
 
     const proofCards = [];
     const dieCards = [];
-    const ringUniformsList = [];
 
-    const readThemeColors = () => {
-      const cs = getComputedStyle(document.documentElement);
-      const paperHex = cs.getPropertyValue("--paper").trim() || "#1e1e1e";
-      const inkHex = cs.getPropertyValue("--ink").trim() || "#f7f7f7";
-      const isDark = document.documentElement.getAttribute("data-theme") !== "light";
-      return {
-        paper: new THREE.Color(paperHex),
-        ink: new THREE.Color(inkHex),
-        isDark,
-      };
-    };
+    for (let s = 0; s < kCount; s++) {
+      const proj = PROJECTS[s];
+      const texPack = projectTextures[s];
 
-    const initialColors = readThemeColors();
-
-    for (let s = 0; s < slots; s++) {
-      const projIndex = s % PROJECTS.length;
-      const proj = PROJECTS[projIndex];
-      const texPack = projectTextures[projIndex];
-
-      // Proof card shader material
       const cardMat = new THREE.ShaderMaterial({
         vertexShader: CARD_VERT,
         fragmentShader: CARD_FRAG,
@@ -422,42 +388,39 @@ export default function WheelsPress({ onHoverLabel }) {
           uMap: { value: texPack.artTex },
           uDepth: { value: texPack.depthTex },
           uSize: { value: new THREE.Vector2(cardW, cardH) },
-          uRadius: { value: 0.022 },
+          uRadius: { value: 0.018 },
           uFocus: { value: s === 0 ? 1 : 0 },
           uFish: { value: 0.14 },
-          uDim: { value: 0.24 },
+          uDim: { value: 0.22 },
           uHover: { value: 0 },
-          uSheen: { value: 0.14 },
+          uSheen: { value: 0.18 },
           uSheenK: { value: 12.0 },
           uDepthPar: { value: 0.032 },
           uPar: { value: new THREE.Vector2(0, 0) },
           uVel: { value: 0 },
-          uBend: { value: 1.4 },
+          uBend: { value: 1.5 },
           uJerk: { value: 0 },
-          uTrail: { value: 0.55 },
-          uWarp: { value: 0.45 },
-          uPush: { value: 0.45 },
-          uRestWarp: { value: 0.05 },
+          uTrail: { value: 0.03 },
+          uWarp: { value: 0.03 },
+          uPush: { value: 0.03 },
+          uRestWarp: { value: 0.01 },
           uTravelX: { value: 0 },
-          uDrift: { value: 0.08 },
+          uDrift: { value: 0.14 },
           uArc: { value: 0.022 },
-          uShear: { value: 0.25 },
+          uShear: { value: 0.03 },
           uStir: { value: 0.012 },
           uStirT: { value: 0 },
           uHead: { value: 0 },
           uStirOn: { value: 0 },
           uTube: { value: 0 },
-          uReveal: { value: 1 },
-          uSpoke: { value: s * angleStep },
+          uSpoke: { value: 0 },
           uLamp: { value: 0.34 },
           uPulse: { value: 0 },
-          uPaper: { value: initialColors.paper.clone() },
-          uInk: { value: initialColors.ink.clone() },
         },
       });
 
       const proofMesh = new THREE.Mesh(proofGeom, cardMat);
-      proofMesh.userData = { slot: s, projectIndex: projIndex };
+      proofMesh.userData = { index: s };
 
       const ringMat = new THREE.ShaderMaterial({
         vertexShader: RING_VERT,
@@ -467,31 +430,31 @@ export default function WheelsPress({ onHoverLabel }) {
         uniforms: {
           uSize: { value: new THREE.Vector2(cardW, cardH) },
           uHalf: { value: new THREE.Vector2(cardW * 0.51, cardH * 0.51) },
-          uR: { value: 0.026 },
-          uW: { value: 0.0022 },
+          uR: { value: 0.022 },
+          uW: { value: 0.002 },
           uOn: { value: 0 },
           uHead: { value: 0 },
           uHead2: { value: 0 },
-          uBase: { value: 0.14 },
+          uBase: { value: 0.15 },
           uCur: { value: 0.5 },
-          uShine: { value: 0.25 },
+          uShine: { value: 0.28 },
           uVel: { value: 0 },
-          uBend: { value: 1.4 },
+          uBend: { value: 1.5 },
           uJerk: { value: 0 },
-          uTrail: { value: 0.55 },
-          uWarp: { value: 0.45 },
-          uPush: { value: 0.45 },
-          uRestWarp: { value: 0.05 },
+          uTrail: { value: 0.03 },
+          uWarp: { value: 0.03 },
+          uPush: { value: 0.03 },
+          uRestWarp: { value: 0.01 },
           uTravelX: { value: 0 },
           uFocus: { value: s === 0 ? 1 : 0 },
-          uDrift: { value: 0.08 },
+          uDrift: { value: 0.14 },
           uArc: { value: 0.022 },
-          uShear: { value: 0.25 },
+          uShear: { value: 0.03 },
           uStir: { value: 0.012 },
           uStirT: { value: 0 },
           uStirOn: { value: 0 },
           uTube: { value: 0 },
-          uColor: { value: new THREE.Color(proj.palette?.accent || "#6aafa0") },
+          uColor: { value: new THREE.Color(proj.palette?.accent || "#ffffff") },
         },
       });
       const ringMesh = new THREE.Mesh(ringGeom, ringMat);
@@ -501,15 +464,17 @@ export default function WheelsPress({ onHoverLabel }) {
       proofHolder.add(proofMesh);
       proofHolder.add(ringMesh);
       leftWheel.add(proofHolder);
+      proofCards.push({ holder: proofHolder, mesh: proofMesh, mat: cardMat, ringMat, index: s });
 
-      proofCards.push({ holder: proofHolder, mesh: proofMesh, mat: cardMat, ringMat, slot: s });
-      ringUniformsList.push(ringMat.uniforms);
-
-      // Right wheel: 3D beveled die-cut metallic slab + printed face
-      const dieBodyMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(initialColors.isDark ? "#232325" : "#efeee9"),
-        metalness: 0.45,
-        roughness: 0.38,
+      // Beveled anodized dark chrome die body + metallic emblem face
+      const dieBodyMat = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color("#222328"),
+        metalness: 0.55,
+        roughness: 0.28,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.22,
+        iridescence: 0.75,
+        iridescenceIOR: 1.4,
       });
       const dieFaceMat = new THREE.MeshBasicMaterial({
         map: texPack.plateTex,
@@ -523,12 +488,11 @@ export default function WheelsPress({ onHoverLabel }) {
       const dieHolder = new THREE.Group();
       dieHolder.add(dieBody);
       dieHolder.add(dieFace);
-      dieHolder.userData = { slot: s, projectIndex: projIndex };
+      dieHolder.userData = { index: s };
       rightWheel.add(dieHolder);
-      dieCards.push({ holder: dieHolder, bodyMat: dieBodyMat, faceMat: dieFaceMat, slot: s });
+      dieCards.push({ holder: dieHolder, bodyMat: dieBodyMat, faceMat: dieFaceMat, index: s });
     }
 
-    // Physics state
     const state = {
       angle: 0,
       targetAngle: 0,
@@ -549,64 +513,72 @@ export default function WheelsPress({ onHoverLabel }) {
       pulse: 0,
       head: 0,
       head2: 0,
-      curPerim: 0.25,
-      centeredSlot: 0,
+      activeIdx: 0,
       isStacked: false,
-      wheelSpread: 1.05,
-      wheelTiltY: (14 * Math.PI) / 180,
-      wheelTiltX: (-5 * Math.PI) / 180,
-      lurchV: 0,
-      wheelAcc: 0,
+      G: 1,
+      viewU: 1,
+      viewT: 1,
+      wheelOffset: 1.0,
       wheelTimer: null,
+      lastWheelAt: 0,
     };
 
     const raycaster = new THREE.Raycaster();
 
     const syncThemeColors = () => {
-      const c = readThemeColors();
-      proofCards.forEach(({ mat }) => {
-        mat.uniforms.uPaper.value.copy(c.paper);
-        mat.uniforms.uInk.value.copy(c.ink);
-      });
+      const isDark = document.documentElement.getAttribute("data-theme") !== "light";
       dieCards.forEach(({ bodyMat }) => {
-        bodyMat.color.set(c.isDark ? "#232325" : "#efeee9");
+        bodyMat.color.set(isDark ? "#222328" : "#dfdeda");
       });
     };
+    syncThemeColors();
 
     const themeObs = new MutationObserver(syncThemeColors);
     themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
-    // Resize & responsive stacked vs side-by-side layout
+    // Layout calculation mirrored closely from Carter's Ht() / jt()
     const layout = () => {
       const w = stageEl.clientWidth || window.innerWidth;
       const h = stageEl.clientHeight || window.innerHeight;
       renderer.setSize(w, h, false);
-      camera.aspect = w / h;
+      camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
 
-      const aspect = w / Math.max(1, h);
-      const nextStacked = aspect < 1.22;
-      state.isStacked = nextStacked;
-      setStacked(nextStacked);
+      const U = 2 * Math.tan((30 * Math.PI) / 360) * 3.2;
+      const Tt = U * camera.aspect;
+      state.viewU = U;
+      state.viewT = Tt;
 
-      if (nextStacked) {
+      const isStacked = camera.aspect < 1.2;
+      state.isStacked = isStacked;
+      setStacked(isStacked);
+
+      const focusS = 1.56;
+      const span = isStacked ? U : Tt;
+      const cross = isStacked ? Tt : U;
+      const fitCross = (cross * 0.88) / ((isStacked ? cardW : cardH) * focusS);
+      const fitSpan = (span * 0.67) / (2 * baseRadius * 0.42 + (isStacked ? cardH : cardW) * focusS);
+      const G = Math.min(1.05, fitCross, fitSpan);
+      state.G = G;
+
+      const R = baseRadius * G;
+      const overlap = R * 0.42;
+      state.wheelOffset = span / 2 - overlap + R;
+
+      if (isStacked) {
         stageEl.classList.add("is-stacked");
-        state.wheelSpread = 0.88;
         stageEl.style.setProperty("--nip", "0px");
-        stageEl.style.setProperty("--nip-w", "82vw");
+        stageEl.style.setProperty("--nip-w", "84vw");
       } else {
         stageEl.classList.remove("is-stacked");
-        const spread = Math.max(0.88, Math.min(1.16, aspect * 0.62));
-        state.wheelSpread = spread;
         stageEl.style.setProperty("--nip", "0px");
-        stageEl.style.setProperty("--nip-w", `${Math.min(34, Math.max(24, aspect * 18))}vw`);
+        stageEl.style.setProperty("--nip-w", `${Math.min(34, Math.max(24, camera.aspect * 18))}vw`);
       }
     };
 
     layout();
     window.addEventListener("resize", layout);
 
-    // Expose step & open controls
     const snapNearest = () => {
       const nearest = Math.round(state.targetAngle / angleStep);
       state.targetAngle = nearest * angleStep;
@@ -617,7 +589,7 @@ export default function WheelsPress({ onHoverLabel }) {
         state.openTarget = 0;
         setOpenProject(false);
         state.targetAngle -= delta * angleStep;
-        state.pulse = 0.6;
+        state.pulse = 0.65;
       },
       toggleOpen: () => {
         const next = state.openTarget < 0.5 ? 1 : 0;
@@ -628,8 +600,8 @@ export default function WheelsPress({ onHoverLabel }) {
     };
 
     const onVeilReveal = () => {
-      state.angle -= 0.42;
-      state.vel = 0.04;
+      state.angle -= angleStep * 0.65;
+      state.vel = 0.035;
     };
     window.addEventListener("veil:reveal", onVeilReveal);
 
@@ -640,7 +612,7 @@ export default function WheelsPress({ onHoverLabel }) {
     };
 
     const onPointerDown = (e) => {
-      if (e.target.closest(".hv2__ctarow, .hv2__hint, a, button")) return;
+      if (e.target.closest(".hv2__ctarow, .hv2__info, a, button")) return;
       state.pointerDown = true;
       state.dragMoved = false;
       state.downX = e.clientX;
@@ -655,12 +627,11 @@ export default function WheelsPress({ onHoverLabel }) {
       updateNDC(e.clientX, e.clientY);
       if (!state.pointerDown) return;
       const dx = e.clientX - state.lastX;
-      const dy = e.clientY - state.lastY;
-      const delta = state.isStacked ? -dx * 0.004 : dy * 0.004;
+      const combined = (state.lastY - e.clientY) + dx;
       if (Math.hypot(e.clientX - state.downX, e.clientY - state.downY) > 6) {
         state.dragMoved = true;
       }
-      state.targetAngle += delta;
+      state.targetAngle += (state.isStacked ? -dx : combined) * 0.0034;
       state.lastX = e.clientX;
       state.lastY = e.clientY;
     };
@@ -672,7 +643,6 @@ export default function WheelsPress({ onHoverLabel }) {
       snapNearest();
 
       if (!state.dragMoved) {
-        // Raycast against proof cards & dies
         updateNDC(e.clientX, e.clientY);
         raycaster.setFromCamera(state.pointerNDC, camera);
         const cardHits = raycaster.intersectObjects(proofCards.map((c) => c.mesh), false);
@@ -681,13 +651,13 @@ export default function WheelsPress({ onHoverLabel }) {
         const hitObj = cardHits[0]?.object || dieHits[0]?.object;
         if (hitObj) {
           let obj = hitObj;
-          while (obj && obj.userData?.slot === undefined) obj = obj.parent;
-          const hitSlot = obj?.userData?.slot;
-          if (typeof hitSlot === "number") {
-            const currentNorm = ((Math.round(-state.targetAngle / angleStep) % slots) + slots) % slots;
-            let diff = hitSlot - currentNorm;
-            if (diff > slots / 2) diff -= slots;
-            if (diff < -slots / 2) diff += slots;
+          while (obj && obj.userData?.index === undefined) obj = obj.parent;
+          const hitIndex = obj?.userData?.index;
+          if (typeof hitIndex === "number") {
+            const currentNorm = ((Math.round(-state.targetAngle / angleStep) % kCount) + kCount) % kCount;
+            let diff = hitIndex - currentNorm;
+            if (diff > kCount / 2) diff -= kCount;
+            if (diff < -kCount / 2) diff += kCount;
             if (diff === 0) {
               pressApiRef.current.toggleOpen();
             } else {
@@ -701,20 +671,30 @@ export default function WheelsPress({ onHoverLabel }) {
       }
     };
 
+    // Original scroll trigger feel: notched tick steps + continuous trackpad glide with clean snap
     const onWheel = (e) => {
-      // Allow regular vertical scroll once near bottom or if modifier pressed, otherwise spin wheel when user scrolls at top hero
-      if (Math.abs(e.deltaY) < 2 && Math.abs(e.deltaX) < 2) return;
-      const atTop = window.scrollY < 40;
-      if (!atTop) return;
-
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      // If user scrolls strongly down on the first card? No: spin wheel smoothly unless Shift or classic section
+      if (e.ctrlKey) return;
+      const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(raw) < 1) return;
       e.preventDefault();
+
+      const now = performance.now();
+      const dtWheel = now - state.lastWheelAt;
+      state.lastWheelAt = now;
+
       state.openTarget = 0;
       setOpenProject(false);
-      state.targetAngle -= delta * 0.0014;
+
+      // Discrete mouse wheel step vs continuous trackpad sweep
+      if (dtWheel > 45 && Math.abs(raw) >= 48) {
+        const curSlot = Math.round(state.targetAngle / angleStep);
+        state.targetAngle = (curSlot - Math.sign(raw)) * angleStep;
+        return;
+      }
+
+      state.targetAngle -= raw * 0.0014;
       window.clearTimeout(state.wheelTimer);
-      state.wheelTimer = window.setTimeout(snapNearest, 140);
+      state.wheelTimer = window.setTimeout(snapNearest, 130);
     };
 
     stageEl.addEventListener("pointerdown", onPointerDown);
@@ -729,11 +709,12 @@ export default function WheelsPress({ onHoverLabel }) {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
+      // Damped follow & critically damped detent settle
       const prevAngle = state.angle;
-      const dampFactor = 1 - Math.pow(0.0018, dt);
-      state.angle += (state.targetAngle - state.angle) * dampFactor;
+      const damp = 1 - Math.pow(0.0015, dt);
+      state.angle += (state.targetAngle - state.angle) * damp;
       const instVel = (state.angle - prevAngle) / Math.max(0.001, dt * 60);
-      state.vel += (instVel - state.vel) * 0.35;
+      state.vel += (instVel - state.vel) * 0.3;
       const accel = state.vel - state.prevVel;
       state.prevVel = state.vel;
       state.jerk += (Math.max(-1, Math.min(1, accel * 14)) - state.jerk) * 0.18;
@@ -742,22 +723,17 @@ export default function WheelsPress({ onHoverLabel }) {
       state.pulse *= Math.pow(0.08, dt);
       state.smoothPar.lerp(state.pointerNDC, 0.12);
 
-      // Orbiting ring glints
       state.head = (state.head + dt * 0.16) % 1;
       state.head2 = (state.head2 + dt * 0.1) % 1;
 
-      // Active slot index
-      const nearestIndex = Math.round(-state.angle / angleStep);
-      const normSlot = ((nearestIndex % slots) + slots) % slots;
-      if (normSlot !== state.centeredSlot) {
-        state.centeredSlot = normSlot;
-        const projIdx = normSlot % PROJECTS.length;
+      const nearestIndex = ((Math.round(-state.angle / angleStep) % kCount) + kCount) % kCount;
+      if (nearestIndex !== state.activeIdx) {
+        state.activeIdx = nearestIndex;
         setTurning(true);
         window.setTimeout(() => setTurning(false), 180);
-        setActiveIndex(projIdx);
+        setActiveIndex(nearestIndex);
       }
 
-      // Hover raycast on active proof
       raycaster.setFromCamera(state.pointerNDC, camera);
       const hits = raycaster.intersectObjects(proofCards.map((c) => c.mesh), false);
       const hoveringCard = hits.length > 0 && !state.pointerDown;
@@ -769,95 +745,98 @@ export default function WheelsPress({ onHoverLabel }) {
         onHoverLabel?.("");
       }
 
-      // Position two wheels in 3D space (side-by-side on landscape, stacked upright on portrait)
-      const spread = state.wheelSpread;
+      const R = baseRadius * state.G;
+      const off = state.wheelOffset;
+      const openPush = state.openT * 0.22;
+
       if (state.isStacked) {
-        leftWheel.position.set(0, spread * 0.86 - state.openT * 0.2, 0);
-        rightWheel.position.set(0, -spread * 0.92 - state.openT * 0.1, 0);
-        leftWheel.rotation.set(0.06, 0, 0);
-        rightWheel.rotation.set(-0.06, 0, 0);
+        leftWheel.position.set(0, off + openPush, 0);
+        rightWheel.position.set(0, -off - openPush * 0.5, 0);
+        leftWheel.rotation.set((12 * Math.PI) / 180, (-5 * Math.PI) / 180, -Math.PI / 2);
+        rightWheel.rotation.set((-12 * Math.PI) / 180, (-5 * Math.PI) / 180, -Math.PI / 2);
       } else {
-        leftWheel.position.set(-spread * (1 - state.openT * 0.24), 0, state.openT * 0.45);
-        rightWheel.position.set(spread * (1 + state.openT * 0.35), 0, -state.openT * 0.15);
-        leftWheel.rotation.set(state.wheelTiltX, state.wheelTiltY * (1 - state.openT * 0.7), 0);
-        rightWheel.rotation.set(-state.wheelTiltX, -state.wheelTiltY * (1 + state.openT * 0.2), 0);
+        leftWheel.position.set(-off + openPush * 1.15, 0, state.openT * 0.35);
+        rightWheel.position.set(off + openPush * 0.9, 0, -state.openT * 0.1);
+        leftWheel.rotation.set((-5 * Math.PI) / 180, ((14 * Math.PI) / 180) * (1 - state.openT * 0.65), 0);
+        rightWheel.rotation.set((-5 * Math.PI) / 180, (-14 * Math.PI) / 180, 0);
       }
 
-      // Place each spoke around the cylinder perimeter
+      // Position proof cards around radial rim (using strictly wrapped spoke angle r!)
       proofCards.forEach((item, s) => {
-        const theta = state.angle + s * angleStep;
-        const distFromFront = Math.abs(Math.atan2(Math.sin(theta), Math.cos(theta)));
-        const focus = Math.max(0, 1 - distFromFront / (angleStep * 0.75));
-        const smoothFocus = focus * focus * (3 - 2 * focus);
+        const r = wrapAngle(s * angleStep + state.angle, fullTurn);
+        const focusRaw = Math.max(0, 1 - Math.abs(r) / angleStep);
+        const focus = focusRaw * focusRaw * (3 - 2 * focusRaw);
 
-        if (state.isStacked) {
-          const rStack = wheelRadius * 1.48;
-          const x = Math.sin(theta) * rStack;
-          const z = Math.cos(theta) * rStack - rStack;
-          item.holder.position.set(x, 0, z);
-          item.holder.rotation.set(state.smoothPar.y * 0.05 * smoothFocus, -theta * 0.68, 0);
-        } else {
-          const y = Math.sin(theta) * wheelRadius;
-          const z = Math.cos(theta) * wheelRadius - wheelRadius;
-          item.holder.position.set(0, y, z);
-          item.holder.rotation.set(-theta * 0.88, state.smoothPar.x * 0.08 * smoothFocus, 0);
-        }
+        item.holder.visible = Math.abs(r) < Math.PI * 0.72;
+        if (!item.holder.visible) return;
 
-        const scale = state.isStacked
-          ? 0.78 + smoothFocus * (0.48 + state.openT * 0.14)
-          : 1 + smoothFocus * (0.58 + state.openT * 0.22);
+        // Radial coordinate in wheel plane: at r=0, (cos=1, sin=0) -> inner side facing viewer
+        item.holder.position.set(Math.cos(r) * R, Math.sin(r) * R, focus * 0.06 * state.G);
+
+        // Tangential spoke rotation (plus +90deg on stacked mode so artwork remains upright!)
+        const stackUpright = state.isStacked ? Math.PI / 2 : 0;
+        const rotX = -state.smoothPar.y * 0.12 * state.hoverScore * focus;
+        const rotY = state.smoothPar.x * 0.12 * state.hoverScore * focus;
+        item.holder.rotation.set(
+          state.isStacked ? -rotY : rotX,
+          state.isStacked ? rotX : rotY,
+          r + stackUpright
+        );
+
+        const scale = (0.9 + (1.56 - 0.9) * focus) * state.G * (1 + state.openT * focus * 0.16);
         item.holder.scale.setScalar(scale);
 
         const u = item.mat.uniforms;
-        u.uFocus.value = smoothFocus;
-        u.uHover.value = smoothFocus * (0.25 + state.hoverScore * 0.75 + state.openT * 0.5);
+        u.uFocus.value = focus;
+        u.uHover.value = focus * (0.25 + state.hoverScore * 0.75 + state.openT * 0.5);
         u.uPar.value.copy(state.smoothPar);
         u.uVel.value = state.vel;
         u.uJerk.value = state.jerk;
         u.uStirT.value = now * 0.0014;
         u.uHead.value = state.head;
-        u.uStirOn.value = smoothFocus;
-        u.uTube.value = state.hoverScore * smoothFocus * 0.014;
-        u.uPulse.value = state.pulse * smoothFocus;
-        u.uSpoke.value = theta;
+        u.uStirOn.value = focus;
+        u.uTube.value = state.hoverScore * focus * 0.014;
+        u.uPulse.value = state.pulse * focus;
+        u.uSpoke.value = r;
         u.uTravelX.value = state.isStacked ? 1 : 0;
-        u.uDrift.value = state.isStacked ? 0 : 0.08;
+        u.uDrift.value = state.isStacked ? 0 : 0.14 * (1 - state.openT * 0.7);
 
         const ru = item.ringMat.uniforms;
-        ru.uOn.value = smoothFocus * (0.35 + state.hoverScore * 0.65 + state.openT * 0.5);
+        ru.uOn.value = focus * (0.35 + state.hoverScore * 0.65 + state.openT * 0.5);
         ru.uHead.value = state.head;
         ru.uHead2.value = state.head2;
-        ru.uFocus.value = smoothFocus;
+        ru.uFocus.value = focus;
         ru.uVel.value = state.vel;
         ru.uTravelX.value = state.isStacked ? 1 : 0;
         ru.uStirT.value = now * 0.0014;
-        ru.uStirOn.value = smoothFocus;
+        ru.uStirOn.value = focus;
       });
 
+      // Right wheel die plates gear-meshed at angle (PI - r)
       dieCards.forEach((item, s) => {
-        const theta = -state.angle - s * angleStep;
-        const distFromFront = Math.abs(Math.atan2(Math.sin(theta), Math.cos(theta)));
-        const focus = Math.max(0, 1 - distFromFront / (angleStep * 0.75));
-        const smoothFocus = focus * focus * (3 - 2 * focus);
+        const r = wrapAngle(s * angleStep + state.angle, fullTurn);
+        const focusRaw = Math.max(0, 1 - Math.abs(r) / angleStep);
+        const focus = focusRaw * focusRaw * (3 - 2 * focusRaw);
 
-        if (state.isStacked) {
-          const rStack = wheelRadius * 1.48;
-          const x = Math.sin(theta) * rStack;
-          const z = Math.cos(theta) * rStack - rStack;
-          item.holder.position.set(x, 0, z);
-          item.holder.rotation.set(state.smoothPar.y * 0.12 * smoothFocus, -theta * 0.65, 0);
-          item.holder.scale.setScalar(0.84 + smoothFocus * 0.42);
-        } else {
-          const y = Math.sin(theta) * wheelRadius * 0.92;
-          const z = Math.cos(theta) * wheelRadius * 0.92 - wheelRadius * 0.92;
-          item.holder.position.set(0, y, z);
-          item.holder.rotation.set(
-            -theta * 0.85 + state.smoothPar.y * 0.14 * smoothFocus,
-            state.smoothPar.x * 0.22 * smoothFocus,
-            0
-          );
-          item.holder.scale.setScalar(0.88 + smoothFocus * 0.44);
-        }
+        item.holder.visible = Math.abs(r) < Math.PI * 0.72;
+        if (!item.holder.visible) return;
+
+        const rDie = Math.PI - r;
+        const nipPull = focus * 0.05 * state.G * (1 - state.openT);
+        item.holder.position.set(
+          Math.cos(rDie) * R - nipPull,
+          Math.sin(rDie) * R,
+          focus * 0.05 * state.G
+        );
+
+        const stackUpright = state.isStacked ? Math.PI / 2 : 0;
+        item.holder.rotation.set(
+          state.smoothPar.y * 0.14 * focus,
+          state.smoothPar.x * 0.22 * focus,
+          -r + stackUpright
+        );
+        const scale = (0.85 + 0.56 * focus) * state.G;
+        item.holder.scale.setScalar(scale);
       });
 
       renderer.render(scene, camera);
@@ -923,13 +902,13 @@ export default function WheelsPress({ onHoverLabel }) {
           tabIndex={0}
           role="region"
           aria-roledescription="Interactive 3D project press"
-          aria-label="Project showcase wheel — use arrow keys or scroll to cycle projects"
+          aria-label="Project showcase wheel — drag, scroll, or use arrow keys to turn the press"
           onKeyDown={handleStageKeyDown}
           data-cursor="DRAG · SCROLL"
         >
           <canvas ref={canvasRef} className="hv2__canvas" aria-hidden="true" />
 
-        <div className="hv2__center">
+          <div className="hv2__center">
             <div className="hv2__line">
               <p className="hv2__eyebrow text-mono-label">
                 <SplitDrumText
@@ -943,7 +922,6 @@ export default function WheelsPress({ onHoverLabel }) {
               <h1 className="hv2__title">
                 <SplitDrumText text={activeProject.name} turning={turning} />
               </h1>
-              <p className="hv2__tagline">{activeProject.category}</p>
             </div>
 
             <div className="hv2__line hv2__line--chips">
@@ -961,49 +939,35 @@ export default function WheelsPress({ onHoverLabel }) {
                   data-cursor="OPEN"
                 >
                   <RollText text="View project" />
-                  <ArrowRoll direction="up-right" />
                 </Link>
               </div>
             </div>
           </div>
 
-          <div className="hv2__hint text-mono-label">
+          <div className="hv2__info">
             <button
               type="button"
-              className="hv2__navbtn"
-              onClick={() => pressApiRef.current.stepBy(-1)}
-              aria-label="Previous project"
-            >
-              ↑ Prev
-            </button>
-            <span>Drag / Scroll press</span>
-            <button
-              type="button"
-              className="hv2__navbtn"
+              className="hv2__infobtn"
+              aria-label="Wheel press controls hint"
               onClick={() => pressApiRef.current.stepBy(1)}
-              aria-label="Next project"
             >
-              Next ↓
+              i
             </button>
+            <span className="hv2__infotxt text-mono-label">
+              Scroll, drag, or arrow keys · Click info to step
+            </span>
           </div>
         </div>
       )}
 
-      {/* Classic accessible index (primary view under reduced-motion or fallback, and right below press on scroll) */}
-      <div className={`hv2__classic container ${!showStage ? "hv2__classic--standalone" : ""}`}>
-        {!showStage && (
-          <Link to={`/projects/${activeProject.slug}`} className="hv2__fallback-card">
-            <img src={fallbackArtUrl} alt={`${activeProject.name} preview`} className="u-cover" />
-          </Link>
-        )}
+      {/* Classic accessible index (shown under reduced motion or WebGL fallback, hidden when 3D press runs) */}
+      <div className="hv2__classic container" hidden={showStage}>
+        <Link to={`/projects/${activeProject.slug}`} className="hv2__fallback-card">
+          <img src={fallbackArtUrl} alt={`${activeProject.name} preview`} className="u-cover" />
+        </Link>
 
-        <div className="hv2__classic-head">
-          <div>
-            <SectionLabel>Selected work</SectionLabel>
-            <h2 className="hv2__classic-title">Engineering &amp; AI systems index</h2>
-          </div>
-          <span className="text-mono-label u-muted">01 — 0{PROJECTS.length} · Kishore Varma</span>
-        </div>
+        <SectionLabel>Selected work</SectionLabel>
+        <h2 className="hv2__classic-title">Engineering &amp; AI systems index</h2>
 
         <ul className="hv2__list">
           {PROJECTS.map((project, idx) => (

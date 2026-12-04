@@ -162,32 +162,32 @@ export default function Header({
   return (
     <header className={`header ${hidden ? "is-hidden" : ""}`}>
       <div className="hud" aria-label="Live telemetry">
-        <button type="button" className="hud__chip text-mono-label" onClick={handleCycleHud} title="Location & timezone">
-          <span className="hud__k">IN:: </span>
-          <span className="hud__v">{istTime} IST</span>
+        <button type="button" className="hud__chip text-hud" onClick={handleCycleHud} title="Location & timezone">
+          <span className="hud__k">IN::</span>
+          <span className="hud__v">{istTime}IST</span>
         </button>
-        <div className="hud__chip text-mono-label" aria-label={`Frame rate ${fps} frames per second`}>
-          <span className="hud__k">FPS:: </span>
+        <div className="hud__chip text-hud" aria-label={`Frame rate ${fps} frames per second`}>
+          <span className="hud__k">FPS::</span>
           <span className="hud__v">{fps}</span>
         </div>
-        <div className="hud__chip text-mono-label">
-          <span className="hud__k">NODE:: </span>
-          <span className="hud__v">{onlineCount} LOCAL</span>
+        <div className="hud__chip text-hud">
+          <span className="hud__k">NODE::</span>
+          <span className="hud__v">{onlineCount}</span>
         </div>
         <button
           type="button"
-          className="hud__chip text-mono-label"
+          className="hud__chip text-hud"
           onClick={handleTogglePresence}
           aria-pressed={showLiveCursors}
           title="Toggle live cursor telemetry"
         >
-          <span className="hud__k">PRESENCE:: </span>
-          <span className="hud__v">{presenceLabel || (showLiveCursors ? "ACTIVE" : "MUTED")}</span>
+          <span className="hud__k">PRESENCE::</span>
+          <span className="hud__v">{presenceLabel || (showLiveCursors ? "ON" : "OFF")}</span>
         </button>
-        <Link to="/contact" className="hud__chip text-mono-label" style={{ textDecoration: "none" }}>
+        <Link to="/contact" className="hud__chip text-hud" style={{ textDecoration: "none" }}>
           <span className="hud__dot" aria-hidden="true" />
-          <span className="hud__k">STATUS:: </span>
-          <span className="hud__v">OPEN TO ROLES</span>
+          <span className="hud__k">STATUS::</span>
+          <span className="hud__v">OPEN</span>
         </Link>
       </div>
 

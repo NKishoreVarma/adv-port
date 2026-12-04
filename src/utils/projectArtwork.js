@@ -1,264 +1,245 @@
-// Generates bespoke editorial/technical Canvas artwork (1280x720), depth maps,
-// and die-cut plate emblems (512x512) for Three.js textures and detail views.
-// No stock photos and no fabricated product screenshots.
+// Rich procedural 3D-lit artwork, relief depth maps, and chrome/iridescent die plates
 
-const artworkCache = new Map();
+const artCache = new Map();
 const depthCache = new Map();
 const plateCache = new Map();
-const labPreviewCache = new Map();
+const labCache = new Map();
 
-function drawGrain(ctx, w, h, alpha = 0.045) {
-  const step = 3;
+function drawStudioBackdrop(ctx, w, h, topCol, midCol, botCol, glowCol, cx = 0.5, cy = 0.48) {
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, topCol);
+  sky.addColorStop(0.58, midCol);
+  sky.addColorStop(1, botCol);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  const baseGlow = glowCol.slice(0, 7);
+  const bloom = ctx.createRadialGradient(w * cx, h * cy, 10, w * cx, h * cy, w * 0.58);
+  bloom.addColorStop(0, glowCol);
+  bloom.addColorStop(0.55, `${baseGlow}44`);
+  bloom.addColorStop(1, "transparent");
+  ctx.fillStyle = bloom;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function drawSphere3D(ctx, x, y, r, lightCol, midCol, darkCol, shadow = true) {
+  if (shadow) {
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.42)";
+    ctx.beginPath();
+    ctx.ellipse(x + r * 0.14, y + r * 0.96, r * 0.95, r * 0.24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  const g = ctx.createRadialGradient(x - r * 0.34, y - r * 0.36, r * 0.08, x, y, r);
+  g.addColorStop(0, lightCol);
+  g.addColorStop(0.52, midCol);
+  g.addColorStop(1, darkCol);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawExtrudedSlab(ctx, x, y, w, h, r, topCol, edgeCol, strokeCol) {
   ctx.save();
-  for (let y = 0; y < h; y += step * 2) {
-    for (let x = 0; x < w; x += step * 2) {
-      const n = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
-      ctx.fillStyle = n > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
-      ctx.fillRect(x, y, step, step);
-    }
+  // Cast shadow
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  ctx.beginPath();
+  ctx.roundRect(x + 14, y + 22, w, h, r);
+  ctx.fill();
+
+  // Bevel depth edge
+  ctx.fillStyle = edgeCol;
+  ctx.beginPath();
+  ctx.roundRect(x + 4, y + 8, w, h, r);
+  ctx.fill();
+
+  // Top glossy face
+  const face = ctx.createLinearGradient(x, y, x + w, y + h);
+  face.addColorStop(0, topCol);
+  face.addColorStop(1, edgeCol);
+  ctx.fillStyle = face;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+  ctx.fill();
+
+  if (strokeCol) {
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
   }
   ctx.restore();
 }
 
-function drawGrid(ctx, w, h, spacing = 48, color = "rgba(247,247,247,0.06)") {
+function addFineTooth(ctx, w, h, amount = 14) {
   ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1;
-  for (let x = spacing; x < w; x += spacing) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-    ctx.stroke();
-  }
-  for (let y = spacing; y < h; y += spacing) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
+  for (let i = 0; i < 3200; i++) {
+    const px = ((i * 7919) % 10007) / 10007 * w;
+    const py = ((i * 6271) % 9973) / 9973 * h;
+    ctx.fillStyle = i % 2 === 0 ? `rgba(255,255,255,${amount / 255})` : `rgba(0,0,0,${amount / 255})`;
+    ctx.fillRect(px, py, 2, 2);
   }
   ctx.restore();
 }
 
 export function createProjectArtworkDataUrl(project) {
-  if (artworkCache.has(project.slug)) return artworkCache.get(project.slug);
+  if (artCache.has(project.slug)) return artCache.get(project.slug);
   const w = 1280;
   const h = 720;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
 
-  const { bg, accent, secondary } = project.palette;
-  const grad = ctx.createRadialGradient(w * 0.62, h * 0.38, 40, w * 0.5, h * 0.5, w * 0.78);
-  grad.addColorStop(0, bg);
-  grad.addColorStop(1, "#0d0d0e");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  drawGrid(ctx, w, h, 64, "rgba(255,255,255,0.045)");
-
-  // Subtle ambient glow band
-  const glow = ctx.createRadialGradient(w * 0.52, h * 0.48, 20, w * 0.52, h * 0.48, 420);
-  glow.addColorStop(0, `${accent}44`);
-  glow.addColorStop(0.55, `${accent}14`);
-  glow.addColorStop(1, "transparent");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.save();
   if (project.slug === "flow") {
-    // HNSW multi-layer retrieval graph & vector node constellation
-    const nodes = [
-      [340, 210, 12],
-      [510, 165, 16],
-      [730, 195, 14],
-      [920, 240, 11],
-      [430, 355, 18],
-      [640, 340, 28],
-      [840, 370, 17],
-      [370, 505, 12],
-      [560, 515, 15],
-      [760, 495, 14],
-      [940, 465, 10],
-    ];
-    ctx.strokeStyle = `${accent}70`;
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < nodes.length; i++) {
-      for (let j = i + 1; j < nodes.length; j++) {
-        const d = Math.hypot(nodes[i][0] - nodes[j][0], nodes[i][1] - nodes[j][1]);
-        if (d < 275) {
-          ctx.beginPath();
-          ctx.moveTo(nodes[i][0], nodes[i][1]);
-          ctx.lineTo(nodes[j][0], nodes[j][1]);
-          ctx.stroke();
-        }
-      }
-    }
-    // Concentric HNSW search rings around central hub
-    [110, 190, 270].forEach((r, idx) => {
-      ctx.beginPath();
-      ctx.arc(640, 340, r, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(106, 175, 160, ${0.28 - idx * 0.07})`;
-      ctx.setLineDash([6, 8]);
-      ctx.stroke();
-    });
-    ctx.setLineDash([]);
-    nodes.forEach(([nx, ny, nr], idx) => {
-      ctx.beginPath();
-      ctx.arc(nx, ny, nr, 0, Math.PI * 2);
-      ctx.fillStyle = idx === 5 ? accent : "#182421";
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = idx === 5 ? secondary : accent;
-      ctx.stroke();
-    });
-  } else if (project.slug === "mikey") {
-    // Menu-bar command pill & multi-provider routing arcs
-    ctx.strokeStyle = `${accent}99`;
-    ctx.lineWidth = 2.2;
-    ctx.strokeRect(290, 180, 700, 110);
-    ctx.fillStyle = "rgba(255,255,255,0.04)";
-    ctx.fillRect(290, 180, 700, 110);
-    // Routing branches to Gemini / Groq / Ollama
-    const targets = [
-      [350, 500, "GEMINI"],
-      [640, 500, "GROQ"],
-      [930, 500, "OLLAMA"],
-    ];
-    targets.forEach(([tx, ty, label]) => {
-      ctx.beginPath();
-      ctx.moveTo(640, 290);
-      ctx.bezierCurveTo(640, 390, tx, 385, tx, ty - 42);
-      ctx.strokeStyle = `${accent}88`;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.fillStyle = "rgba(255,255,255,0.05)";
-      ctx.fillRect(tx - 105, ty - 42, 210, 84);
-      ctx.strokeStyle = "rgba(247,247,247,0.28)";
-      ctx.strokeRect(tx - 105, ty - 42, 210, 84);
-
-      ctx.fillStyle = secondary;
-      ctx.font = "600 18px monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(label, tx, ty + 6);
-    });
-    ctx.fillStyle = secondary;
-    ctx.font = "500 22px monospace";
-    ctx.textAlign = "left";
-    ctx.fillText(">_ route --local --cloud", 330, 243);
-  } else if (project.slug === "asc-007") {
-    // Sparse activation gating matrix (selective vs masked cells)
-    const cols = 16;
-    const rows = 8;
-    const cw = 46;
-    const ch = 42;
-    const ox = (w - cols * cw) / 2;
-    const oy = (h - rows * ch) / 2 - 10;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const hash = ((Math.sin(r * 31.7 + c * 17.3) * 43758.5) % 1 + 1) % 1;
-        const active = hash > 0.62;
-        ctx.fillStyle = active ? accent : "rgba(255,255,255,0.04)";
-        ctx.fillRect(ox + c * cw + 4, oy + r * ch + 4, cw - 8, ch - 8);
-        if (active) {
-          ctx.strokeStyle = secondary;
-          ctx.lineWidth = 1.2;
-          ctx.strokeRect(ox + c * cw + 4, oy + r * ch + 4, cw - 8, ch - 8);
-        }
-      }
-    }
-  } else if (project.slug === "drop-chain") {
-    // Concentric ERC-4337 / 7579 validation rings & modular lock geometry
-    const cx = w / 2;
-    const cy = h / 2 - 12;
-    [220, 165, 110, 56].forEach((r, idx) => {
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, idx * 0.4, idx * 0.4 + Math.PI * 1.65);
-      ctx.strokeStyle = idx % 2 === 0 ? accent : secondary;
-      ctx.lineWidth = idx === 0 ? 1.5 : 2.6;
-      ctx.stroke();
-    });
-    for (let a = 0; a < 8; a++) {
-      const ang = (a / 8) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * 118, cy + Math.sin(ang) * 118);
-      ctx.lineTo(cx + Math.cos(ang) * 212, cy + Math.sin(ang) * 212);
-      ctx.strokeStyle = "rgba(212,155,84,0.35)";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    }
-  } else if (project.slug === "openmark") {
-    // Editorial layered typographic planes & open-source branch diagram
-    for (let i = 0; i < 4; i++) {
-      const rx = 310 + i * 38;
-      const ry = 145 + i * 26;
-      ctx.fillStyle = i === 3 ? "rgba(168,181,162,0.16)" : "rgba(255,255,255,0.03)";
-      ctx.strokeStyle = i === 3 ? accent : "rgba(247,247,247,0.18)";
-      ctx.lineWidth = 1.6;
-      ctx.fillRect(rx, ry, 540, 340);
-      ctx.strokeRect(rx, ry, 540, 340);
-    }
-    ctx.fillStyle = secondary;
-    ctx.font = "500 54px sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText("OPENMARK", 460, 395);
-    ctx.fillStyle = accent;
-    ctx.font = "500 18px monospace";
-    ctx.fillText("FORK · REBRAND · DESKTOP APP", 464, 435);
-  } else {
-    // Way4Track telemetry arcs & fleet diagnostic sweep
-    const cx = w * 0.5;
-    const cy = h * 0.52;
-    ctx.strokeStyle = "rgba(106,168,184,0.22)";
-    ctx.lineWidth = 1.5;
-    for (let r = 80; r <= 320; r += 60) {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, r * 1.45, r * 0.72, -0.18, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    const pts = [
-      [350, 410],
-      [500, 305],
-      [650, 355],
-      [815, 250],
-      [940, 320],
-    ];
+    // Sunlit jade/mint dimensional operational graph studio diorama
+    drawStudioBackdrop(ctx, w, h, "#0e231f", "#183931", "#0c1714", "#6aafa0cc", 0.5, 0.45);
+    // Studio horizon stage floor
+    const floor = ctx.createLinearGradient(0, h * 0.62, 0, h);
+    floor.addColorStop(0, "#193a32");
+    floor.addColorStop(1, "#0a1311");
+    ctx.fillStyle = floor;
     ctx.beginPath();
-    pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
-    ctx.strokeStyle = accent;
+    ctx.ellipse(w * 0.5, h * 0.92, w * 0.72, h * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sculpted glassmorphic query card slabs flanking central glowing prism core
+    drawExtrudedSlab(ctx, 180, 210, 270, 220, 22, "rgba(170,225,212,0.22)", "rgba(38,80,70,0.6)", "rgba(216,245,238,0.45)");
+    drawExtrudedSlab(ctx, 830, 200, 270, 220, 22, "rgba(170,225,212,0.22)", "rgba(38,80,70,0.6)", "rgba(216,245,238,0.45)");
+
+    // Illuminated HNSW constellation struts
+    const nodes = [
+      [315, 320, 22], [470, 210, 26], [810, 215, 24],
+      [965, 310, 22], [790, 485, 25], [490, 480, 25],
+    ];
+    ctx.strokeStyle = "rgba(195, 248, 236, 0.55)";
     ctx.lineWidth = 3;
-    ctx.stroke();
-    pts.forEach(([x, y]) => {
+    nodes.forEach(([nx, ny]) => {
       ctx.beginPath();
-      ctx.arc(x, y, 9, 0, Math.PI * 2);
-      ctx.fillStyle = secondary;
+      ctx.moveTo(w * 0.5, h * 0.48);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+    });
+    nodes.forEach(([nx, ny, nr]) => {
+      drawSphere3D(ctx, nx, ny, nr, "#ecfffb", "#6aafa0", "#173c34");
+    });
+    // Hero core glass sphere
+    drawSphere3D(ctx, w * 0.5, h * 0.48, 84, "#ffffff", "#7dd4c0", "#1a4a3f");
+    // Orbiting glass halo
+    ctx.strokeStyle = "rgba(255,255,255,0.65)";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, h * 0.48, 138, 42, -0.22, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (project.slug === "mikey") {
+    // Tactile macOS coral & brushed aluminum hardware bar in warm studio light
+    drawStudioBackdrop(ctx, w, h, "#2d1a16", "#3d221c", "#140d0c", "#f38060cc", 0.52, 0.46);
+    // Frosted aluminum macOS dock bar
+    drawExtrudedSlab(ctx, 210, 220, 860, 270, 38, "#f0ece8", "#8b8580", "rgba(255,255,255,0.75)");
+    // Three glowing tactile switches inside bar
+    drawExtrudedSlab(ctx, 265, 268, 220, 174, 24, "#ff8764", "#a83c20", "rgba(255,230,220,0.6)");
+    drawExtrudedSlab(ctx, 530, 268, 220, 174, 24, "#2b2b2e", "#141416", "rgba(255,255,255,0.25)");
+    drawExtrudedSlab(ctx, 795, 268, 220, 174, 24, "#74c2b2", "#2e6d61", "rgba(230,255,248,0.6)");
+    // Floating key indicator spheres
+    drawSphere3D(ctx, 375, 355, 34, "#fff4ef", "#ff7750", "#7c2610", false);
+    drawSphere3D(ctx, 640, 355, 34, "#ffffff", "#a3a7b0", "#22242a", false);
+    drawSphere3D(ctx, 905, 355, 34, "#f4fffc", "#6aafa0", "#1e4b42", false);
+  } else if (project.slug === "asc-007") {
+    // Industrial high-contrast tensor ring reactor assembly (reminiscent of Helion)
+    drawStudioBackdrop(ctx, w, h, "#101620", "#182230", "#080b10", "#8fb8e6cc", 0.5, 0.5);
+    // Outer radial radial arms
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.25;
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.5);
+      ctx.rotate(a);
+      drawExtrudedSlab(ctx, 118, -38, 170, 76, 12, "#d8e4f2", "#475970", "rgba(255,255,255,0.55)");
+      // Glowing active vs gated slot strip
+      ctx.fillStyle = i % 2 === 0 ? "#88c0ff" : "#2b3748";
+      ctx.fillRect(140, -14, 120, 28);
+      ctx.restore();
+    }
+    // Concentric machined copper/steel coils in center
+    for (let r = 132; r >= 54; r -= 24) {
+      ctx.strokeStyle = r === 132 ? "#e4eef9" : r === 108 ? "#e09a6c" : "#8ea8c3";
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    drawSphere3D(ctx, w * 0.5, h * 0.5, 36, "#ffffff", "#a2ccfa", "#203b5a", false);
+  } else if (project.slug === "drop-chain") {
+    // Iridescent violet/cobalt interlocked smart-account torus sculpture
+    drawStudioBackdrop(ctx, w, h, "#1c1830", "#272144", "#0e0c18", "#a496eacc", 0.5, 0.48);
+    // Back vault ring
+    ctx.save();
+    ctx.lineWidth = 44;
+    const g1 = ctx.createLinearGradient(340, 140, 740, 560);
+    g1.addColorStop(0, "#f2ebff");
+    g1.addColorStop(0.45, "#9c8ce0");
+    g1.addColorStop(1, "#392e6e");
+    ctx.strokeStyle = g1;
+    ctx.beginPath();
+    ctx.arc(540, 355, 165, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Front interlocked cyan-silver ring
+    const g2 = ctx.createLinearGradient(560, 140, 940, 560);
+    g2.addColorStop(0, "#ffffff");
+    g2.addColorStop(0.5, "#83d2e8");
+    g2.addColorStop(1, "#2f4e7a");
+    ctx.strokeStyle = g2;
+    ctx.beginPath();
+    ctx.arc(740, 365, 165, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Key validation monolith in front overlap
+    drawExtrudedSlab(ctx, 590, 290, 100, 140, 20, "#f7f5ff", "#685aa8", "rgba(255,255,255,0.8)");
+    drawSphere3D(ctx, 640, 360, 24, "#ffffff", "#c2b6ff", "#3b2e75", false);
+  } else if (project.slug === "openmark") {
+    // Tactile alabaster & terracotta layered desktop workspace sheets
+    drawStudioBackdrop(ctx, w, h, "#2d201c", "#3a2923", "#15100e", "#e5896fcc", 0.52, 0.48);
+    // Warm architectural cardstock layers fanned cleanly
+    drawExtrudedSlab(ctx, 250, 165, 780, 420, 28, "#f0ede6", "#9f9990", "rgba(255,255,255,0.7)");
+    drawExtrudedSlab(ctx, 320, 215, 640, 320, 22, "#242427", "#111113", "rgba(255,255,255,0.16)");
+    // Glowing coral bookmark ribbons & floating orbs
+    drawExtrudedSlab(ctx, 370, 255, 165, 240, 16, "#ea7656", "#9d391e", "rgba(255,220,210,0.5)");
+    drawExtrudedSlab(ctx, 560, 255, 350, 108, 16, "#3a3a40", "#1b1b1f", "rgba(255,255,255,0.22)");
+    drawExtrudedSlab(ctx, 560, 386, 350, 108, 16, "#6aafa0", "#2f6a5e", "rgba(220,255,248,0.45)");
+  } else {
+    // Way4Track: bright topographic desert/sage telemetry terrain diorama
+    drawStudioBackdrop(ctx, w, h, "#2c3428", "#475942", "#171c15", "#d8be7dcc", 0.5, 0.46);
+    // Sculpted rolling topographic contour hills
+    const colors = ["#6e8a64", "#8aa478", "#b2bf8a", "#d9c88c"];
+    colors.forEach((col, i) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      const baseY = 230 + i * 95;
+      ctx.moveTo(0, h);
+      ctx.lineTo(0, baseY);
+      ctx.bezierCurveTo(w * 0.28, baseY - 95, w * 0.62, baseY + 80, w, baseY - 35);
+      ctx.lineTo(w, h);
+      ctx.closePath();
       ctx.fill();
     });
+    // Fleet corridor route & luminous amber telemetry beacon
+    ctx.strokeStyle = "#fff4d2";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(140, 520);
+    ctx.bezierCurveTo(420, 440, 620, 250, 1090, 280);
+    ctx.stroke();
+
+    drawSphere3D(ctx, 640, 350, 58, "#fff9e6", "#ebc267", "#7d5b14");
+    drawSphere3D(ctx, 350, 445, 28, "#ffffff", "#93d4c4", "#28584d");
+    drawSphere3D(ctx, 940, 275, 28, "#ffffff", "#f08665", "#7c2e17");
   }
-  ctx.restore();
 
-  // Editorial corner registration metadata
-  ctx.fillStyle = "rgba(247,247,247,0.55)";
-  ctx.font = "500 18px monospace";
-  ctx.textAlign = "left";
-  ctx.fillText(`${project.mono} :: ${project.year}`, 48, 56);
-  ctx.textAlign = "right";
-  ctx.fillText(project.collab.toUpperCase(), w - 48, 56);
-
-  ctx.fillStyle = secondary;
-  ctx.font = "600 44px sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(project.name, 48, h - 56);
-  ctx.fillStyle = "rgba(247,247,247,0.62)";
-  ctx.font = "400 18px monospace";
-  ctx.textAlign = "right";
-  ctx.fillText(project.category.toUpperCase(), w - 48, h - 58);
-
-  drawGrain(ctx, w, h, 0.032);
-
-  const url = canvas.toDataURL("image/png");
-  artworkCache.set(project.slug, url);
+  addFineTooth(ctx, w, h, 14);
+  const url = c.toDataURL("image/png");
+  artCache.set(project.slug, url);
   return url;
 }
 
@@ -266,19 +247,31 @@ export function createProjectDepthDataUrl(project) {
   if (depthCache.has(project.slug)) return depthCache.get(project.slug);
   const w = 256;
   const h = 144;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
 
-  const g = ctx.createRadialGradient(w * 0.5, h * 0.48, 12, w * 0.5, h * 0.5, w * 0.65);
-  g.addColorStop(0, "#ffffff");
-  g.addColorStop(0.55, "#8a8a8a");
-  g.addColorStop(1, "#1e1e1e");
-  ctx.fillStyle = g;
+  // Smooth volumetric depth dome + foreground accents for crisp parallax
+  ctx.fillStyle = "#222222";
   ctx.fillRect(0, 0, w, h);
 
-  const url = canvas.toDataURL("image/png");
+  const centerDome = ctx.createRadialGradient(w * 0.5, h * 0.48, 8, w * 0.5, h * 0.48, w * 0.45);
+  centerDome.addColorStop(0, "#ffffff");
+  centerDome.addColorStop(0.5, "#9c9c9c");
+  centerDome.addColorStop(1, "#222222");
+  ctx.fillStyle = centerDome;
+  ctx.fillRect(0, 0, w, h);
+
+  if (project.slug === "mikey" || project.slug === "openmark") {
+    const slab = ctx.createLinearGradient(0, h * 0.2, 0, h * 0.8);
+    slab.addColorStop(0, "#e5e5e5");
+    slab.addColorStop(1, "#666666");
+    ctx.fillStyle = slab;
+    ctx.fillRect(w * 0.18, h * 0.25, w * 0.64, h * 0.48);
+  }
+
+  const url = c.toDataURL("image/png");
   depthCache.set(project.slug, url);
   return url;
 }
@@ -286,134 +279,162 @@ export function createProjectDepthDataUrl(project) {
 export function createPlateLogoDataUrl(project) {
   if (plateCache.has(project.slug)) return plateCache.get(project.slug);
   const s = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = s;
-  canvas.height = s;
-  const ctx = canvas.getContext("2d");
+  const c = document.createElement("canvas");
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext("2d");
 
-  ctx.clearRect(0, 0, s, s);
-  const cx = s / 2;
-  const cy = s / 2;
+  const accent = project.palette?.accent || "#6aafa0";
+  const secondary = project.palette?.secondary || "#f7f7f7";
 
-  // Crisp metallic white emblem so the die shader tints/reliefs it naturally
-  ctx.strokeStyle = "#f4f4f2";
-  ctx.fillStyle = "#f4f4f2";
-  ctx.lineWidth = 14;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
+  // Subtle dark brushed backdrop inside face bounds so emblem edges read crisply
+  const bg = ctx.createRadialGradient(s * 0.42, s * 0.36, 20, s * 0.5, s * 0.5, s * 0.6);
+  bg.addColorStop(0, "#292a2e");
+  bg.addColorStop(1, "#121316");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, s, s);
+
+  // Subtle iridescent corner glint
+  const glint = ctx.createLinearGradient(0, 0, s, s);
+  glint.addColorStop(0, `${accent}33`);
+  glint.addColorStop(0.5, "transparent");
+  glint.addColorStop(1, "rgba(180,170,213,0.22)");
+  ctx.fillStyle = glint;
+  ctx.fillRect(0, 0, s, s);
+
+  const cx = s * 0.5;
+  const cy = s * 0.5;
+  ctx.save();
 
   if (project.slug === "flow") {
-    // Interlocking node rings
+    // Glowing volumetric double-ring emblem with holographic sheen
+    const grad = ctx.createLinearGradient(cx - 120, cy - 80, cx + 120, cy + 80);
+    grad.addColorStop(0, "#d7fff6");
+    grad.addColorStop(0.5, "#6aafa0");
+    grad.addColorStop(1, "#378596");
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 22;
     ctx.beginPath();
     ctx.arc(cx - 46, cy, 74, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(cx + 46, cy, 74, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, 22, 0, Math.PI * 2);
-    ctx.fill();
+    drawSphere3D(ctx, cx, cy, 24, "#ffffff", "#9ce8d6", "#25574c", false);
   } else if (project.slug === "mikey") {
-    // Rounded command capsule + cursor caret
+    // 3D beveled iridescent command cap
+    const grad = ctx.createLinearGradient(cx - 110, cy - 80, cx + 110, cy + 80);
+    grad.addColorStop(0, "#ffd8ca");
+    grad.addColorStop(0.5, "#e06a4a");
+    grad.addColorStop(1, "#9a3519");
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.roundRect(cx - 120, cy - 68, 240, 136, 44);
-    ctx.stroke();
-    ctx.font = "700 82px monospace";
+    ctx.roundRect(cx - 120, cy - 84, 240, 168, 42);
+    ctx.fill();
+    ctx.fillStyle = "#141416";
+    ctx.beginPath();
+    ctx.roundRect(cx - 94, cy - 58, 188, 116, 26);
+    ctx.fill();
+    ctx.fillStyle = "#f7f5f2";
+    ctx.font = "700 72px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("MK", cx, cy + 4);
   } else if (project.slug === "asc-007") {
-    // Sparse 3x3 gate matrix
-    const cells = [
-      [1, 0, 1],
-      [0, 1, 0],
-      [1, 1, 0],
-    ];
-    cells.forEach((row, r) =>
-      row.forEach((on, c) => {
-        const x = cx - 96 + c * 74;
-        const y = cy - 96 + r * 74;
-        if (on) ctx.fillRect(x, y, 44, 44);
-        else {
-          ctx.lineWidth = 8;
-          ctx.strokeRect(x + 4, y + 4, 36, 36);
-        }
-      })
-    );
-  } else if (project.slug === "drop-chain") {
-    // Nested modular diamond
-    [118, 66].forEach((r) => {
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - r);
-      ctx.lineTo(cx + r, cy);
-      ctx.lineTo(cx, cy + r);
-      ctx.lineTo(cx - r, cy);
-      ctx.closePath();
-      ctx.stroke();
-    });
-  } else if (project.slug === "openmark") {
+    // Spectral chrome prism crest
+    const grad = ctx.createLinearGradient(cx - 100, cy - 100, cx + 100, cy + 100);
+    grad.addColorStop(0, "#eef6ff");
+    grad.addColorStop(0.45, "#8ea8c3");
+    grad.addColorStop(1, "#455c7a");
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 18;
     ctx.beginPath();
-    ctx.arc(cx, cy, 108, 0.4, Math.PI * 2 - 0.4);
+    ctx.arc(cx, cy, 110, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.fillStyle = "#d9ebff";
     ctx.beginPath();
-    ctx.arc(cx, cy, 52, 0, Math.PI * 2);
-    ctx.stroke();
-  } else {
-    // Way4Track compass/route chevrons
-    ctx.beginPath();
-    ctx.moveTo(cx - 110, cy + 60);
-    ctx.lineTo(cx - 28, cy - 60);
-    ctx.lineTo(cx + 30, cy + 25);
-    ctx.lineTo(cx + 112, cy - 72);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx + 112, cy - 72, 18, 0, Math.PI * 2);
+    ctx.moveTo(cx, cy - 76);
+    ctx.lineTo(cx + 68, cy + 56);
+    ctx.lineTo(cx - 68, cy + 56);
+    ctx.closePath();
     ctx.fill();
+  } else if (project.slug === "drop-chain") {
+    // Sculpted chrome chain links
+    const grad = ctx.createLinearGradient(cx - 120, cy - 80, cx + 120, cy + 80);
+    grad.addColorStop(0, "#f2eeff");
+    grad.addColorStop(0.5, "#b4aad5");
+    grad.addColorStop(1, "#6b88d6");
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.roundRect(cx - 126, cy - 58, 150, 116, 58);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(cx - 24, cy - 58, 150, 116, 58);
+    ctx.stroke();
+  } else if (project.slug === "openmark") {
+    // Chrome segmented grid glyph
+    const grad = ctx.createLinearGradient(cx - 100, cy - 100, cx + 100, cy + 100);
+    grad.addColorStop(0, "#fff5f0");
+    grad.addColorStop(0.5, "#f8955b");
+    grad.addColorStop(1, "#d95b38");
+    for (let gx = -1; gx <= 1; gx++) {
+      for (let gy = -1; gy <= 1; gy++) {
+        ctx.fillStyle = (gx + gy) % 2 === 0 ? grad : "#6d7078";
+        ctx.beginPath();
+        ctx.roundRect(cx + gx * 58 - 20, cy + gy * 58 - 20, 40, 40, 10);
+        ctx.fill();
+      }
+    }
+  } else {
+    // Way4Track luminous telemetry arch
+    const grad = ctx.createLinearGradient(cx - 110, cy, cx + 110, cy);
+    grad.addColorStop(0, "#8ad6a7");
+    grad.addColorStop(0.5, "#f4d37d");
+    grad.addColorStop(1, "#e06a4a");
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 24;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - 110, cy + 56);
+    ctx.quadraticCurveTo(cx - 35, cy - 90, cx, cy + 10);
+    ctx.quadraticCurveTo(cx + 40, cy - 100, cx + 110, cy - 25);
+    ctx.stroke();
+    drawSphere3D(ctx, cx + 110, cy - 25, 22, "#ffffff", secondary, accent, false);
   }
+  ctx.restore();
 
-  const url = canvas.toDataURL("image/png");
+  const url = c.toDataURL("image/png");
   plateCache.set(project.slug, url);
   return url;
 }
 
 export function createLabPreviewDataUrl(exp) {
-  if (labPreviewCache.has(exp.slug)) return labPreviewCache.get(exp.slug);
+  if (labCache.has(exp.slug)) return labCache.get(exp.slug);
   const w = 800;
   const h = 600;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
 
-  ctx.fillStyle = "#171718";
-  ctx.fillRect(0, 0, w, h);
-  drawGrid(ctx, w, h, 40, "rgba(255,255,255,0.04)");
+  const accent = exp.accent || "#6aafa0";
+  drawStudioBackdrop(ctx, w, h, "#141618", "#1d2125", "#0c0d0f", `${accent}aa`, 0.5, 0.45);
 
-  const glow = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, 280);
-  glow.addColorStop(0, `${exp.accent}55`);
-  glow.addColorStop(1, "transparent");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.strokeStyle = exp.accent;
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 6; i++) {
+  ctx.save();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2.2;
+  for (let i = 0; i < 9; i++) {
+    ctx.globalAlpha = 0.25 + (i % 3) * 0.22;
     ctx.beginPath();
-    ctx.arc(w / 2, h / 2, 48 + i * 34, i * 0.5, i * 0.5 + Math.PI * 1.4);
+    ctx.arc(w * 0.5, h * 0.44, 34 + i * 24, i * 0.5, i * 0.5 + Math.PI * 1.45);
     ctx.stroke();
   }
+  drawSphere3D(ctx, w * 0.5, h * 0.44, 38, "#ffffff", accent, "#111a18");
+  ctx.restore();
 
-  ctx.fillStyle = "#f7f7f7";
-  ctx.font = "500 32px sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(exp.name, 36, h - 42);
-  ctx.fillStyle = "rgba(247,247,247,0.6)";
-  ctx.font = "500 15px monospace";
-  ctx.textAlign = "right";
-  ctx.fillText(`${exp.tag.toUpperCase()} · ${exp.badge.toUpperCase()}`, w - 36, h - 44);
-
-  drawGrain(ctx, w, h, 0.03);
-  const url = canvas.toDataURL("image/png");
-  labPreviewCache.set(exp.slug, url);
+  addFineTooth(ctx, w, h, 10);
+  const url = c.toDataURL("image/png");
+  labCache.set(exp.slug, url);
   return url;
 }
