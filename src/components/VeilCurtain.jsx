@@ -699,7 +699,7 @@ export default function VeilCurtain({ routeKey }) {
       const cells = ODO_PROFILES.climb.cells;
       const rests = ODO_PROFILES.climb.rests;
       const itemH = travel?.offsetHeight || window.innerHeight * 0.12;
-      const climbMax = Math.max(0, window.innerHeight - itemH - 48);
+      const climbMax = Math.max(0, window.innerHeight - itemH - 112);
 
       const readiness = waitForImagesAndFonts();
 
