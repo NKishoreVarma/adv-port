@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PROFILE } from "../data/profile";
 import { ArrowRoll, RollText } from "../components/Primitives";
+import AnimatedLetters from "../components/AnimatedLetters";
 import Footer from "../components/Footer";
 import "../styles/contact.scss";
 
@@ -141,7 +142,9 @@ export default function ContactPage({ onToast }) {
                 <span>V</span>
               </div>
               <div className="letter__fromline">
-                <h1 id="contact-heading">{PROFILE.fullName}</h1>
+                <h1 id="contact-heading">
+                  <AnimatedLetters text={PROFILE.fullName} mode="tactile" strength={2.4} />
+                </h1>
                 <p className="text-mono-label">
                   AI Engineer &amp; 3D Web Developer · {PROFILE.location}
                 </p>

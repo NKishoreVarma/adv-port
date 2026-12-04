@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { PROJECTS, getProjectBySlug } from "../data/projects";
 import { createProjectArtworkDataUrl } from "../utils/projectArtwork";
 import { ArrowRoll, RollText, SectionLabel } from "../components/Primitives";
+import AnimatedLetters from "../components/AnimatedLetters";
 import Footer from "../components/Footer";
 import "../styles/project.scss";
 
@@ -20,7 +21,7 @@ export default function ProjectDetailPage() {
     <>
       <article className="proj container" aria-labelledby="proj-title">
         <Link to="/" className="proj__back text-mono-label">
-          ← Back to 3D Press
+          <RollText text="← Back to 3D Press" />
         </Link>
 
         <header className="proj__head">
@@ -30,7 +31,9 @@ export default function ProjectDetailPage() {
               <span className="chip text-tag">{project.category}</span>
               <span className="chip text-tag">{project.collab}</span>
             </div>
-            <h1 id="proj-title" className="proj__title">{project.name}</h1>
+            <h1 id="proj-title" className="proj__title">
+              <AnimatedLetters text={project.name} mode="tactile" strength={3.2} />
+            </h1>
             <p className="proj__tagline text-lead">{project.summary}</p>
           </div>
 

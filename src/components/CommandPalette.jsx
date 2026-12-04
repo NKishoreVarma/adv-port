@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PROJECTS } from "../data/projects";
 import { LAB_EXPERIMENTS } from "../data/lab";
 import { WRITING_POSTS } from "../data/writing";
 import { PROFILE } from "../data/profile";
+import { veilBus } from "../utils/veilBus";
 
 export default function CommandPalette({ open, onClose, theme, onToggleTheme, onToast }) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
   const prevFocusRef = useRef(null);
-  const navigate = useNavigate();
+  const navigate = useCallback((to) => veilBus.navigate(to), []);
 
   const items = useMemo(() => {
     const list = [

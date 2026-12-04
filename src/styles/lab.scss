@@ -27,20 +27,49 @@
   box-shadow: var(--chrome-shadow);
 }
 
+.lab__mode-bg {
+  position: absolute;
+  top: var(--s-4);
+  left: var(--s-4);
+  border-radius: var(--r-sm);
+  background: var(--seg-bg);
+  box-shadow: var(--seg-shadow);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .lab__mode {
+  position: relative;
+  z-index: 1;
   border: 0;
   background: transparent;
   color: var(--ink-muted);
   border-radius: var(--r-sm);
   padding: var(--s-6) var(--s-14);
   cursor: pointer;
-  transition: color 0.2s var(--ease-out-quad), background-color 0.25s var(--ease-out-expo);
+  transition: color 0.2s var(--ease-out-quad);
 }
 
 .lab__mode[aria-pressed="true"] {
   color: var(--ink);
-  background: var(--seg-bg);
-  box-shadow: var(--seg-shadow);
+}
+
+.lab__wheel-head {
+  position: absolute;
+  top: clamp(5.8rem, 11svh, 7.6rem);
+  left: var(--margin);
+  right: var(--margin);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.lab__arc-idx {
+  color: var(--ink-muted);
+  min-width: 1.8rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* WHEEL MODE (Monumental Curved Left Typography Wheel) */
@@ -122,6 +151,18 @@
   box-shadow: var(--shadow-modal);
   pointer-events: auto;
   text-decoration: none;
+  animation: lab-preview-wipe 0.48s var(--ease-out-expo) both;
+}
+
+@keyframes lab-preview-wipe {
+  from {
+    clip-path: inset(12% 0% 12% 0% round var(--r-xl));
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0% 0% 0% 0% round var(--r-xl));
+    opacity: 1;
+  }
 }
 
 .lab__arc-caption {
@@ -182,6 +223,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s-24);
+  perspective: 900px;
 }
 
 .lab-card {

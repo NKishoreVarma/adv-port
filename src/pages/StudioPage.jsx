@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import * as THREE from "three";
 import { PROFILE } from "../data/profile";
 import { ArrowRoll, RollText, SectionLabel } from "../components/Primitives";
+import AnimatedLetters from "../components/AnimatedLetters";
 import Footer from "../components/Footer";
 import "../styles/studio.scss";
 
@@ -311,7 +312,7 @@ export default function StudioPage({ theme }) {
       <section className="studio-body container" aria-labelledby="studio-heading">
         <SectionLabel>Studio &amp; Practice</SectionLabel>
         <h1 id="studio-heading" className="studio__title text-h1">
-          Engineering grounded AI systems &amp; tactile interfaces.
+          <AnimatedLetters text="Engineering grounded AI systems & tactile interfaces." mode="tactile" strength={3} />
         </h1>
         <p className="studio__lead text-lead">
           My work bridges reliable backend infrastructure (PostgreSQL, pgvector, Redis queues, Electron tooling) with responsive, physically-grounded 3D interfaces built in React, Three.js, and GLSL.
@@ -325,7 +326,9 @@ export default function StudioPage({ theme }) {
                 <span className="text-mono-label u-muted" style={{ minWidth: "2.2rem" }}>
                   0{i + 1}
                 </span>
-                <span className="row__label text-body">{cap.name}</span>
+                <span className="row__label text-body">
+                  <AnimatedLetters text={cap.name} mode="roll" />
+                </span>
                 <span className="row__note text-caption">{cap.detail}</span>
                 <span className="row__line" aria-hidden="true" />
                 <span className="row__tags">

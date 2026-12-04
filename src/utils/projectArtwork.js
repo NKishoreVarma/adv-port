@@ -419,18 +419,161 @@ export function createLabPreviewDataUrl(exp) {
   const ctx = c.getContext("2d");
 
   const accent = exp.accent || "#6aafa0";
-  drawStudioBackdrop(ctx, w, h, "#141618", "#1d2125", "#0c0d0f", `${accent}aa`, 0.5, 0.45);
+  drawStudioBackdrop(ctx, w, h, "#121416", "#1a1e22", "#0b0c0e", `${accent}90`, 0.52, 0.44);
 
   ctx.save();
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 2.2;
-  for (let i = 0; i < 9; i++) {
-    ctx.globalAlpha = 0.25 + (i % 3) * 0.22;
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.44, 34 + i * 24, i * 0.5, i * 0.5 + Math.PI * 1.45);
-    ctx.stroke();
+  ctx.fillStyle = accent;
+
+  if (exp.slug === "vector-field") {
+    // Oriented HNSW cosine lattice
+    for (let ix = 0; ix < 11; ix++) {
+      for (let iy = 0; iy < 7; iy++) {
+        const x = 90 + ix * 62;
+        const y = 85 + iy * 68;
+        const a = Math.atan2(h * 0.44 - y, w * 0.54 - x) + Math.sin(ix * 0.5) * 0.25;
+        ctx.globalAlpha = 0.28 + ((ix + iy) % 3) * 0.22;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(x - Math.cos(a) * 14, y - Math.sin(a) * 14);
+        ctx.lineTo(x + Math.cos(a) * 14, y + Math.sin(a) * 14);
+        ctx.stroke();
+      }
+    }
+    drawSphere3D(ctx, w * 0.54, h * 0.44, 24, "#ffffff", accent, "#0c1412");
+  } else if (exp.slug === "neural-gate") {
+    // Sparse MLP layer topology
+    const layers = [4, 7, 7, 3];
+    const pts = layers.map((n, li) =>
+      Array.from({ length: n }, (_, ni) => ({
+        x: 150 + li * 168,
+        y: (h / (n + 1)) * (ni + 1) - 18,
+        active: (li + ni * 2) % 3 !== 0,
+      }))
+    );
+    for (let l = 0; l < pts.length - 1; l++) {
+      pts[l].forEach((a) =>
+        pts[l + 1].forEach((b) => {
+          ctx.globalAlpha = a.active && b.active ? 0.55 : 0.08;
+          ctx.lineWidth = a.active && b.active ? 2.2 : 1;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        })
+      );
+    }
+    pts.flat().forEach((p) => {
+      ctx.globalAlpha = p.active ? 0.95 : 0.25;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.active ? 9 : 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (exp.slug === "tactile-dial") {
+    // Precision detent wheel notched ticks
+    const cx = w * 0.5;
+    const cy = h * 0.45;
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const hot = i >= 30 || i <= 2;
+      ctx.globalAlpha = hot ? 0.95 : 0.28;
+      ctx.lineWidth = hot ? 4 : 1.8;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 124, cy + Math.sin(a) * 124);
+      ctx.lineTo(cx + Math.cos(a) * (hot ? 174 : 148), cy + Math.sin(a) * (hot ? 174 : 148));
+      ctx.stroke();
+    }
+    drawSphere3D(ctx, cx, cy, 42, "#ffffff", accent, "#1d100c");
+  } else if (exp.slug === "spring-matrix") {
+    // Coupled particle displacement grid
+    for (let ix = 0; ix < 12; ix++) {
+      for (let iy = 0; iy < 8; iy++) {
+        const bx = 95 + ix * 56;
+        const by = 80 + iy * 58;
+        const d = Math.hypot(bx - w * 0.52, by - h * 0.46);
+        const shift = Math.max(0, 1 - d / 260) * 24;
+        const ang = Math.atan2(by - h * 0.46, bx - w * 0.52);
+        const x = bx + Math.cos(ang) * shift;
+        const y = by + Math.sin(ang) * shift;
+        ctx.globalAlpha = 0.25 + (shift / 24) * 0.72;
+        ctx.beginPath();
+        ctx.arc(x, y, 4 + (shift / 24) * 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (exp.slug === "agent-graph") {
+    // MCP planner / retriever / verifier ring
+    const labels = ["PLAN", "RAG", "TOOL", "MCP", "VERIFY"];
+    const nodes = labels.map((lbl, i) => {
+      const a = (i / labels.length) * Math.PI * 2 - Math.PI * 0.5;
+      return { lbl, x: w * 0.5 + Math.cos(a) * 190, y: h * 0.46 + Math.sin(a) * 145 };
+    });
+    nodes.forEach((p, i) =>
+      nodes.forEach((q, j) => {
+        if (j <= i) return;
+        ctx.globalAlpha = j === (i + 1) % nodes.length ? 0.8 : 0.16;
+        ctx.lineWidth = j === (i + 1) % nodes.length ? 3 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+      })
+    );
+    nodes.forEach((n, idx) => {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = idx < 2 ? accent : "#1c1f22";
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = idx < 2 ? "#0e0f10" : "#eaeaea";
+      ctx.font = "600 13px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(n.lbl, n.x, n.y + 4);
+    });
+  } else if (exp.slug === "kinetic-type") {
+    // Displaced typographic baseline grid
+    const glyphs = [..."KINETIC::VARMA"];
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    glyphs.forEach((ch, idx) => {
+      const gx = 92 + idx * 47;
+      const offset = Math.sin(idx * 0.55) * 46;
+      ctx.globalAlpha = idx >= 4 && idx <= 8 ? 0.96 : 0.4;
+      ctx.fillStyle = idx === 7 ? "#f7f7f7" : accent;
+      ctx.font = `600 ${idx === 7 ? 74 : 52}px sans-serif`;
+      ctx.fillText(ch, gx, h * 0.46 + offset);
+    });
+  } else if (exp.slug === "live-cursors") {
+    // Multi-peer smooth curved trajectories
+    for (let p = 0; p < 5; p++) {
+      ctx.globalAlpha = 0.25 + p * 0.14;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(90, 120 + p * 70);
+      ctx.bezierCurveTo(280, 50 + p * 60, 480, 460 - p * 50, 680, 160 + p * 55);
+      ctx.stroke();
+      const px = 420 + p * 54;
+      const py = 210 + ((p % 2) * 2 - 1) * 44;
+      ctx.globalAlpha = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + 18, py + 14);
+      ctx.lineTo(px + 6, py + 17);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else {
+    // Orbital Shader spectral dispersion rings
+    for (let i = 0; i < 9; i++) {
+      ctx.globalAlpha = 0.25 + (i % 3) * 0.22;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.44, 34 + i * 24, i * 0.5, i * 0.5 + Math.PI * 1.45);
+      ctx.stroke();
+    }
+    drawSphere3D(ctx, w * 0.5, h * 0.44, 42, "#ffffff", accent, "#111a18");
   }
-  drawSphere3D(ctx, w * 0.5, h * 0.44, 38, "#ffffff", accent, "#111a18");
   ctx.restore();
 
   addFineTooth(ctx, w, h, 10);

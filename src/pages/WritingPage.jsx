@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { WRITING_CATEGORIES, WRITING_POSTS } from "../data/writing";
 import { ArrowRoll, RollText, SectionLabel } from "../components/Primitives";
+import AnimatedLetters from "../components/AnimatedLetters";
 import Footer from "../components/Footer";
 import "../styles/writing.scss";
 
@@ -53,7 +54,9 @@ export default function WritingPage() {
               </div>
 
               <div className="wfolder-cover__bottom">
-                <h2 className="wfolder-cover__title">{activeFolder.shortTitle}</h2>
+                <h2 className="wfolder-cover__title">
+                  <AnimatedLetters text={activeFolder.shortTitle} mode="roll" />
+                </h2>
                 <div className="wfolder-cover__foot">
                   <span className="wfolder-cover__pill">
                     {CAT_LABELS[activeFolder.cat] || activeFolder.cat}
@@ -83,7 +86,9 @@ export default function WritingPage() {
         <header className="writing__head">
           <div>
             <SectionLabel>All entries on file</SectionLabel>
-            <h2 className="writing__title text-h2">Drafts &amp; Engineering Notes</h2>
+            <h2 className="writing__title text-h2">
+              <AnimatedLetters text="Drafts & Engineering Notes" mode="tactile" strength={2.8} />
+            </h2>
           </div>
 
           <div className="writing__filters" role="group" aria-label="Filter notes by topic">
@@ -108,7 +113,9 @@ export default function WritingPage() {
                 <span className="text-mono-label u-muted" style={{ minWidth: "2.2rem" }}>
                   0{i + 1}
                 </span>
-                <span className="row__label text-body">{post.title}</span>
+                <span className="row__label text-body">
+                  <AnimatedLetters text={post.title} mode="roll" />
+                </span>
                 <span className="row__note text-caption">{post.status}</span>
                 <span className="row__line" aria-hidden="true" />
                 <span className="row__tags">

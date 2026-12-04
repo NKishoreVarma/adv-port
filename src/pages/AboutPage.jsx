@@ -1,120 +1,82 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import gsap from "gsap";
 import { PROFILE } from "../data/profile";
+import kishorePortrait from "../assets/images/kishore-portrait.png";
 import { ArrowRoll, RollText, SectionLabel, SignatureMark } from "../components/Primitives";
+import AnimatedLetters from "../components/AnimatedLetters";
 import Footer from "../components/Footer";
+import { veilBus } from "../utils/veilBus";
 import "../styles/about.scss";
 
 const DEFAULT_CARDS = {
-  stamp: { x: 20, y: 14, r: -1.4, z: 3 },
-  telemetry: { x: 430, y: 8, r: 1.3, z: 2 },
-  console: { x: 820, y: 24, r: -1.0, z: 4 },
+  stamp: { x: 24, y: 18, r: -2.2, z: 3 },
+  telemetry: { x: 430, y: 8, r: 1.8, z: 2 },
+  console: { x: 820, y: 34, r: -1.3, z: 4 },
 };
-
-function StampArtwork() {
-  return (
-    <svg viewBox="0 0 400 320" width="100%" height="100%" aria-label="Kishore Varma typographic seal">
-      <defs>
-        <pattern id="eng-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <path d="M 20 0 L 0 0 0 20" fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1" />
-        </pattern>
-      </defs>
-      <rect width="400" height="320" fill="url(#eng-grid)" />
-      <circle cx="200" cy="148" r="88" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1" strokeDasharray="4 4" />
-      <circle cx="200" cy="148" r="64" fill="none" stroke="#6aafa0" strokeOpacity="0.45" strokeWidth="1.5" />
-      <text
-        x="200"
-        y="162"
-        textAnchor="middle"
-        fontFamily="Geist, system-ui, sans-serif"
-        fontSize="58"
-        fontWeight="600"
-        letterSpacing="-3"
-        fill="currentColor"
-      >
-        KV
-      </text>
-      <text
-        x="200"
-        y="194"
-        textAnchor="middle"
-        fontFamily="Geist Mono, monospace"
-        fontSize="11"
-        letterSpacing="2"
-        fill="currentColor"
-        fillOpacity="0.65"
-      >
-        AI · SYSTEMS · 3D WEB
-      </text>
-      <text
-        x="24"
-        y="296"
-        fontFamily="Geist Mono, monospace"
-        fontSize="10"
-        fill="currentColor"
-        fillOpacity="0.5"
-      >
-        {PROFILE.coords}
-      </text>
-      <text
-        x="376"
-        y="296"
-        textAnchor="end"
-        fontFamily="Geist Mono, monospace"
-        fontSize="10"
-        fill="#e06a4a"
-      >
-        SERIES 2026
-      </text>
-    </svg>
-  );
-}
 
 export default function AboutPage() {
   const [cards, setCards] = useState(DEFAULT_CARDS);
+  const [hoveredId, setHoveredId] = useState(null);
   const [draggingId, setDraggingId] = useState(null);
-  const [focusedId, setFocusedId] = useState("stamp");
+  const [zoomedCard, setZoomedCard] = useState(null); // { id, x, y }
+  const zoomedId = zoomedCard?.id ?? null;
   const [activePillarIdx, setActivePillarIdx] = useState(0);
   const [openModal, setOpenModal] = useState(null); // "record" | "skills" | "letter" | null
   const [isMobileStack, setIsMobileStack] = useState(false);
 
   const boardRef = useRef(null);
+  const cardRefs = useRef(new Map());
   const waveCanvasRef = useRef(null);
   const dialogRef = useRef(null);
-  const dragState = useRef({ id: null, startX: 0, startY: 0, origX: 0, origY: 0, zTop: 10 });
+  const arrivalPlayedRef = useRef(false);
 
-  // Deterministic engineering cadence grid (7x14 visual cadence cells)
+  const dragState = useRef({
+    id: null,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    origX: 0,
+    origY: 0,
+    moved: 0,
+    tilt: 0,
+    zTop: 12,
+  });
+
+  // Deterministic engineering cadence grid
   const matrixLevels = useMemo(() => {
     const out = [];
     for (let i = 0; i < 56; i++) {
-      const v = ((i * 37 + 13) % 5);
-      out.push(v);
+      out.push((i * 37 + 13) % 5);
     }
     return out;
   }, []);
 
   useEffect(() => {
-    const check = () => setIsMobileStack(window.innerWidth <= 960);
+    const check = () => {
+      const mobile = window.innerWidth <= 960;
+      setIsMobileStack(mobile);
+      if (mobile) setZoomedCard(null);
+    };
     check();
     window.addEventListener("resize", check);
     return () => window.removeEventListener("resize", check);
   }, []);
 
-  // Desktop board layout responsiveness inside .ov3__board
-  const computeBoardPositions = (bw) => {
-    if (bw >= 1200) {
+  const computeBoardPositions = useCallback((bw) => {
+    if (bw >= 1160) {
       return {
-        stamp: { x: 20, y: 18, r: -1.4, z: 3 },
-        telemetry: { x: Math.round(bw * 0.35), y: 8, r: 1.3, z: 2 },
-        console: { x: Math.round(bw - 415), y: 36, r: -1.0, z: 4 },
+        stamp: { x: 18, y: 20, r: -2.2, z: 3 },
+        telemetry: { x: Math.round(bw * 0.36), y: 8, r: 1.8, z: 2 },
+        console: { x: Math.round(bw - 418), y: 42, r: -1.4, z: 4 },
       };
     }
     return {
-      stamp: { x: 12, y: 14, r: -1.4, z: 3 },
-      telemetry: { x: Math.max(390, bw - 375), y: 6, r: 1.3, z: 2 },
-      console: { x: Math.max(380, bw - 410), y: 350, r: -1.0, z: 4 },
+      stamp: { x: 10, y: 14, r: -2.0, z: 3 },
+      telemetry: { x: Math.max(380, bw - 375), y: 6, r: 1.5, z: 2 },
+      console: { x: Math.max(360, bw - 410), y: 345, r: -1.2, z: 4 },
     };
-  };
+  }, []);
 
   useEffect(() => {
     const fitBoard = () => {
@@ -125,7 +87,65 @@ export default function AboutPage() {
     fitBoard();
     window.addEventListener("resize", fitBoard);
     return () => window.removeEventListener("resize", fitBoard);
-  }, []);
+  }, [computeBoardPositions]);
+
+  // Carter canvas.Dho2iF2r.js bottom-up staggered card arrival synchronized to veil:reveal
+  useEffect(() => {
+    if (arrivalPlayedRef.current) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      arrivalPlayedRef.current = true;
+      return;
+    }
+
+    const keys = ["stamp", "telemetry", "console"];
+    const els = keys.map((k) => cardRefs.current.get(k)).filter(Boolean);
+    if (!els.length) return;
+
+    const dropOffset = Math.max(360, window.innerHeight * 0.72);
+    gsap.set(els, {
+      y: dropOffset,
+      opacity: 0,
+      scale: 0.96,
+    });
+
+    const playArrive = (delaySec = 0) => {
+      if (arrivalPlayedRef.current) return;
+      arrivalPlayedRef.current = true;
+      els.forEach((el, idx) => {
+        const tilt = idx % 2 === 0 ? -4 : 4;
+        gsap.fromTo(
+          el,
+          { y: dropOffset, opacity: 0, scale: 0.96, rotation: tilt },
+          {
+            y: 0,
+            opacity: 1,
+            scale: 1,
+            rotation: 0,
+            duration: 1.15,
+            delay: delaySec + idx * 0.14,
+            ease: "expo.out",
+            clearProps: "opacity,scale,rotation,y,transform",
+          }
+        );
+      });
+    };
+
+    if (veilBus.active) {
+      const onReveal = (evt) => {
+        const wipe = evt?.detail?.wipeDur ?? 0;
+        playArrive(wipe * 0.35);
+      };
+      window.addEventListener("veil:reveal", onReveal, { once: true });
+      const fallbackTimer = window.setTimeout(() => playArrive(0), 1800);
+      return () => {
+        window.removeEventListener("veil:reveal", onReveal);
+        window.clearTimeout(fallbackTimer);
+      };
+    }
+
+    playArrive(0.06);
+  }, [isMobileStack]);
 
   // Waveform animation on Console Deck
   useEffect(() => {
@@ -159,7 +179,6 @@ export default function AboutPage() {
       }
       ctx.stroke();
 
-      // Baseline reference rule
       ctx.strokeStyle = ink;
       ctx.globalAlpha = 0.14;
       ctx.lineWidth = 1;
@@ -176,19 +195,37 @@ export default function AboutPage() {
     return () => window.cancelAnimationFrame(raf);
   }, [activePillarIdx]);
 
-  // Modal dialog control via native <dialog>.showModal()
+  // Modal dialog control via native <dialog>.showModal() + frank-card expo.out slide-up
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (openModal && !dialog.open) {
       dialog.showModal();
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!reduced) {
+        gsap.fromTo(
+          dialog,
+          { y: Math.min(240, window.innerHeight * 0.35), opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.65, ease: "expo.out", clearProps: "transform,opacity" }
+        );
+      }
     } else if (!openModal && dialog.open) {
       dialog.close();
     }
   }, [openModal]);
 
+  // Escape exits card focus zoom
+  useEffect(() => {
+    if (!zoomedId) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setZoomedCard(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoomedId]);
+
   const startDrag = (id, e) => {
-    if (isMobileStack) return;
+    if (isMobileStack || zoomedId) return;
     if (e.target.closest("button, a")) return;
     e.preventDefault();
     const current = cards[id];
@@ -197,12 +234,14 @@ export default function AboutPage() {
       id,
       startX: e.clientX,
       startY: e.clientY,
+      lastX: e.clientX,
       origX: current.x,
       origY: current.y,
+      moved: 0,
+      tilt: 0,
       zTop: nextZ,
     };
     setDraggingId(id);
-    setFocusedId(id);
     setCards((prev) => ({
       ...prev,
       [id]: { ...prev[id], z: nextZ },
@@ -215,20 +254,49 @@ export default function AboutPage() {
       if (!ds.id) return;
       const dx = e.clientX - ds.startX;
       const dy = e.clientY - ds.startY;
+      const vx = e.clientX - ds.lastX;
+      ds.lastX = e.clientX;
+      ds.moved = Math.max(ds.moved, Math.hypot(dx, dy));
+      ds.tilt = Math.max(-4.5, Math.min(4.5, vx * 0.25));
+
       setCards((prev) => ({
         ...prev,
         [ds.id]: {
           ...prev[ds.id],
           x: Math.max(-40, ds.origX + dx),
           y: Math.max(-20, ds.origY + dy),
+          dragTilt: ds.tilt,
         },
       }));
     };
 
     const onUp = () => {
-      if (!dragState.current.id) return;
-      dragState.current.id = null;
+      const ds = dragState.current;
+      if (!ds.id) return;
+      const releasedId = ds.id;
+      const wasClick = ds.moved < 5;
+      ds.id = null;
       setDraggingId(null);
+      setCards((prev) => ({
+        ...prev,
+        [releasedId]: { ...prev[releasedId], dragTilt: 0 },
+      }));
+      if (wasClick) {
+        setZoomedCard((prev) => {
+          if (prev?.id === releasedId) return null;
+          const board = boardRef.current;
+          const el = cardRefs.current.get(releasedId);
+          const bw = board?.clientWidth || 1200;
+          const bh = board?.clientHeight || 560;
+          const cw = el?.offsetWidth || 380;
+          const ch = el?.offsetHeight || 420;
+          return {
+            id: releasedId,
+            x: Math.max(0, (bw - cw) * 0.5),
+            y: Math.max(0, (bh - ch) * 0.35),
+          };
+        });
+      }
     };
 
     window.addEventListener("pointermove", onMove);
@@ -242,7 +310,30 @@ export default function AboutPage() {
   const resetDesk = () => {
     const board = boardRef.current;
     const bw = board ? board.clientWidth : 1260;
+    setZoomedCard(null);
     setCards(computeBoardPositions(bw));
+  };
+
+  const getCardStyle = (id) => {
+    if (isMobileStack) return undefined;
+    const c = cards[id];
+    if (zoomedCard && zoomedCard.id === id) {
+      return {
+        transform: `translate3d(${zoomedCard.x}px, ${zoomedCard.y}px, 0) scale(1.06) rotate(0deg)`,
+        zIndex: 60,
+      };
+    }
+
+    const isHover = hoveredId === id && !draggingId;
+    const siblingYield = hoveredId && hoveredId !== id && !draggingId ? 0.985 : 1;
+    const hoverScale = isHover ? 1.016 : siblingYield;
+    const rot = c.r + (draggingId === id ? c.dragTilt || 0 : 0);
+
+    return {
+      transform: `translate3d(${c.x}px, ${c.y}px, 0) scale(${hoverScale}) rotate(${rot}deg)`,
+      zIndex: c.z,
+      transition: draggingId === id ? "none" : undefined,
+    };
   };
 
   const activePillar = PROFILE.deckPillars[activePillarIdx] || PROFILE.deckPillars[0];
@@ -254,13 +345,13 @@ export default function AboutPage() {
           <div>
             <SectionLabel>About · Interactive Desk</SectionLabel>
             <h1 id="about-heading" className="ov3__title text-h2">
-              {PROFILE.fullName}
+              <AnimatedLetters text={PROFILE.fullName} mode="tactile" strength={3} />
             </h1>
           </div>
           <div className="ov3__controls">
             {!isMobileStack && (
               <button type="button" className="ov3__reset text-mono-label" onClick={resetDesk}>
-                Reset desk
+                <RollText text={zoomedId ? "Exit focus" : "Reset desk"} />
               </button>
             )}
             <Link to="/contact" className="btn btn--solid text-body-sm" data-cursor="CONNECT">
@@ -270,140 +361,169 @@ export default function AboutPage() {
           </div>
         </div>
 
-        <div ref={boardRef} className="ov3__board">
-          {/* Card 1: Stamp Portrait + Dialogs */}
-          <article
-            className={`ov3__card stamp ${draggingId === "stamp" ? "is-dragging" : ""} ${focusedId === "stamp" ? "is-focused" : ""}`}
-            style={{
-              transform: isMobileStack
-                ? undefined
-                : `translate3d(${cards.stamp.x}px, ${cards.stamp.y}px, 0) rotate(${cards.stamp.r}deg)`,
-              zIndex: cards.stamp.z,
-            }}
-            onPointerDown={(e) => startDrag("stamp", e)}
-            data-cursor="DRAG"
-          >
-            <div className="stamp__top text-mono-label">
-              <span>STAMP:: 001</span>
-              <span>INDIA</span>
-            </div>
+        <div ref={boardRef} className={`ov3__board ${zoomedId ? "has-zoom" : ""}`}>
+          {zoomedId && (
+            <button
+              type="button"
+              className="ov3__scrim"
+              aria-label="Exit card focus"
+              onClick={() => setZoomedCard(null)}
+            />
+          )}
 
-            <div className="stamp__frame">
-              <StampArtwork />
-              <div className="stamp__postmark" aria-hidden="true">
-                KALASALINGAM
-                <br />
-                2024—2028
+          {/* Card 1: Serrated Stamp Portrait Card */}
+          <div className="ov3__slot" style={getCardStyle("stamp")}>
+            <article
+              ref={(el) => el && cardRefs.current.set("stamp", el)}
+              className={`ov3__card stamp ${draggingId === "stamp" ? "is-dragging" : ""} ${zoomedId === "stamp" ? "is-zoomed" : ""}`}
+              onPointerEnter={() => !isMobileStack && setHoveredId("stamp")}
+              onPointerLeave={() => setHoveredId(null)}
+              onPointerDown={(e) => startDrag("stamp", e)}
+              data-cursor="DRAG · FOCUS"
+            >
+              <div className="stamp__perforations" aria-hidden="true" />
+              <div className="stamp__top text-mono-label">
+                <span>STAMP:: INDIA-26</span>
+                <span>AI · 3D WEB</span>
               </div>
-            </div>
 
-            <div className="stamp__bio">
-              <h2 className="stamp__name text-h4">{PROFILE.name}</h2>
-              <p className="stamp__role text-caption">{PROFILE.headline}</p>
-              <p className="stamp__summary text-body-sm">{PROFILE.bioShort}</p>
-            </div>
+              <div className="stamp__frame">
+                <img
+                  src={kishorePortrait}
+                  alt="Portrait of Nagaraju Kishore Varma"
+                  className="stamp__portrait"
+                  draggable={false}
+                />
+                <div className="stamp__postmark" aria-hidden="true">
+                  KALASALINGAM
+                  <br />
+                  2024—2028
+                </div>
+                <div className="stamp__sig-wm" aria-hidden="true">
+                  <SignatureMark label="" />
+                </div>
+              </div>
 
-            <div className="stamp__actions">
-              <button type="button" className="stamp__btn text-mono-label" onClick={() => setOpenModal("record")}>
-                The record
-              </button>
-              <button type="button" className="stamp__btn text-mono-label" onClick={() => setOpenModal("skills")}>
-                On file
-              </button>
-              <button type="button" className="stamp__btn text-mono-label" onClick={() => setOpenModal("letter")}>
-                Read letter
-              </button>
-            </div>
-          </article>
+              <div className="stamp__bio">
+                <h2 className="stamp__name text-h4">
+                  <AnimatedLetters text={PROFILE.name} mode="tactile" strength={2} />
+                </h2>
+                <p className="stamp__role text-caption">{PROFILE.headline}</p>
+                <p className="stamp__summary text-body-sm">{PROFILE.bioShort}</p>
+              </div>
+
+              <div className="stamp__actions">
+                <button
+                  type="button"
+                  className="stamp__btn text-mono-label"
+                  onClick={() => setOpenModal("record")}
+                >
+                  <RollText text="Experience" />
+                </button>
+                <button
+                  type="button"
+                  className="stamp__btn text-mono-label"
+                  onClick={() => setOpenModal("skills")}
+                >
+                  <RollText text="Skills" />
+                </button>
+                <button
+                  type="button"
+                  className="stamp__btn text-mono-label"
+                  onClick={() => setOpenModal("letter")}
+                >
+                  <RollText text="Read letter" />
+                </button>
+              </div>
+            </article>
+          </div>
 
           {/* Card 2: Telemetry Card */}
-          <article
-            className={`ov3__card telemetry ${draggingId === "telemetry" ? "is-dragging" : ""} ${focusedId === "telemetry" ? "is-focused" : ""}`}
-            style={{
-              transform: isMobileStack
-                ? undefined
-                : `translate3d(${cards.telemetry.x}px, ${cards.telemetry.y}px, 0) rotate(${cards.telemetry.r}deg)`,
-              zIndex: cards.telemetry.z,
-            }}
-            onPointerDown={(e) => startDrag("telemetry", e)}
-            data-cursor="DRAG"
-          >
-            <div className="telemetry__tape" aria-hidden="true" />
-            <div className="telemetry__head">
-              <span className="text-mono-label u-muted">TELEMETRY:: LIVE</span>
-              <span className="telemetry__pill text-mono-label">
-                <span className="telemetry__dot" aria-hidden="true" />
-                ACTIVE
-              </span>
-            </div>
+          <div className="ov3__slot" style={getCardStyle("telemetry")}>
+            <article
+              ref={(el) => el && cardRefs.current.set("telemetry", el)}
+              className={`ov3__card telemetry ${draggingId === "telemetry" ? "is-dragging" : ""} ${zoomedId === "telemetry" ? "is-zoomed" : ""}`}
+              onPointerEnter={() => !isMobileStack && setHoveredId("telemetry")}
+              onPointerLeave={() => setHoveredId(null)}
+              onPointerDown={(e) => startDrag("telemetry", e)}
+              data-cursor="DRAG · FOCUS"
+            >
+              <div className="telemetry__tape" aria-hidden="true" />
+              <div className="telemetry__head">
+                <span className="text-mono-label u-muted">TELEMETRY:: LIVE</span>
+                <span className="telemetry__pill text-mono-label">
+                  <span className="telemetry__dot" aria-hidden="true" />
+                  ACTIVE
+                </span>
+              </div>
 
-            <dl className="telemetry__grid" style={{ margin: "0 0 var(--s-14)" }}>
-              <div className="telemetry__cell">
-                <dt className="telemetry__k text-mono-label">Degree</dt>
-                <dd style={{ margin: 0 }} className="text-body-sm">B.Tech SPE</dd>
-              </div>
-              <div className="telemetry__cell">
-                <dt className="telemetry__k text-mono-label">Institution</dt>
-                <dd style={{ margin: 0 }} className="text-body-sm">KARE (24–28)</dd>
-              </div>
-              <div className="telemetry__cell">
-                <dt className="telemetry__k text-mono-label">Recent Role</dt>
-                <dd style={{ margin: 0 }} className="text-body-sm">LeadXpo AI</dd>
-              </div>
-              <div className="telemetry__cell">
-                <dt className="telemetry__k text-mono-label">Primary Build</dt>
-                <dd style={{ margin: 0 }} className="text-body-sm">FLOW RAG</dd>
-              </div>
-            </dl>
+              <dl className="telemetry__grid" style={{ margin: "0 0 var(--s-14)" }}>
+                <div className="telemetry__cell">
+                  <dt className="telemetry__k text-mono-label">Degree</dt>
+                  <dd style={{ margin: 0 }} className="text-body-sm">B.Tech SPE</dd>
+                </div>
+                <div className="telemetry__cell">
+                  <dt className="telemetry__k text-mono-label">Institution</dt>
+                  <dd style={{ margin: 0 }} className="text-body-sm">KARE (24–28)</dd>
+                </div>
+                <div className="telemetry__cell">
+                  <dt className="telemetry__k text-mono-label">Recent Role</dt>
+                  <dd style={{ margin: 0 }} className="text-body-sm">LeadXpo AI</dd>
+                </div>
+                <div className="telemetry__cell">
+                  <dt className="telemetry__k text-mono-label">Primary Build</dt>
+                  <dd style={{ margin: 0 }} className="text-body-sm">FLOW RAG</dd>
+                </div>
+              </dl>
 
-            <div>
-              <span className="telemetry__k text-mono-label">SYSTEM CADENCE VISUALIZER</span>
-              <div className="telemetry__matrix" aria-hidden="true">
-                {matrixLevels.map((lvl, idx) => (
-                  <span key={idx} className="telemetry__sq" style={{ "--lvl": lvl }} />
-                ))}
+              <div>
+                <span className="telemetry__k text-mono-label">SYSTEM CADENCE VISUALIZER</span>
+                <div className="telemetry__matrix" aria-hidden="true">
+                  {matrixLevels.map((lvl, idx) => (
+                    <span key={idx} className="telemetry__sq" style={{ "--lvl": lvl }} />
+                  ))}
+                </div>
               </div>
-            </div>
-          </article>
+            </article>
+          </div>
 
           {/* Card 3: Engine / Interactive Console Deck */}
-          <article
-            className={`ov3__card console ${draggingId === "console" ? "is-dragging" : ""} ${focusedId === "console" ? "is-focused" : ""}`}
-            style={{
-              transform: isMobileStack
-                ? undefined
-                : `translate3d(${cards.console.x}px, ${cards.console.y}px, 0) rotate(${cards.console.r}deg)`,
-              zIndex: cards.console.z,
-            }}
-            onPointerDown={(e) => startDrag("console", e)}
-            data-cursor="DRAG · INSPECT"
-          >
-            <div className="console__head text-mono-label">
-              <span>ENGINE:: ACTIVE</span>
-              <span className="u-muted">{activePillar.stat}</span>
-            </div>
+          <div className="ov3__slot" style={getCardStyle("console")}>
+            <article
+              ref={(el) => el && cardRefs.current.set("console", el)}
+              className={`ov3__card console ${draggingId === "console" ? "is-dragging" : ""} ${zoomedId === "console" ? "is-zoomed" : ""}`}
+              onPointerEnter={() => !isMobileStack && setHoveredId("console")}
+              onPointerLeave={() => setHoveredId(null)}
+              onPointerDown={(e) => startDrag("console", e)}
+              data-cursor="DRAG · FOCUS"
+            >
+              <div className="console__head text-mono-label">
+                <span>ENGINE:: ACTIVE</span>
+                <span className="u-muted">{activePillar.stat}</span>
+              </div>
 
-            <div className="console__screen">
-              <canvas ref={waveCanvasRef} className="console__wave" aria-hidden="true" />
-              <h3 className="console__pillar-title text-h5">{activePillar.title}</h3>
-              <p className="console__pillar-detail text-caption">{activePillar.sub}</p>
-            </div>
+              <div className="console__screen">
+                <canvas ref={waveCanvasRef} className="console__wave" aria-hidden="true" />
+                <h3 className="console__pillar-title text-h5">{activePillar.title}</h3>
+                <p className="console__pillar-detail text-caption">{activePillar.sub}</p>
+              </div>
 
-            <div className="console__tabs" role="tablist" aria-label="Engineering pillars">
-              {PROFILE.deckPillars.map((pillar, i) => (
-                <button
-                  key={pillar.tag}
-                  type="button"
-                  role="tab"
-                  aria-selected={i === activePillarIdx}
-                  className="console__tab text-mono-label"
-                  onClick={() => setActivePillarIdx(i)}
-                >
-                  {pillar.title}
-                </button>
-              ))}
-            </div>
-          </article>
+              <div className="console__tabs" role="tablist" aria-label="Engineering pillars">
+                {PROFILE.deckPillars.map((pillar, i) => (
+                  <button
+                    key={pillar.tag}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === activePillarIdx}
+                    className="console__tab text-mono-label"
+                    onClick={() => setActivePillarIdx(i)}
+                  >
+                    <RollText text={pillar.title} />
+                  </button>
+                ))}
+              </div>
+            </article>
+          </div>
         </div>
       </section>
 

@@ -400,6 +400,28 @@ select {
 }
 .logo__word {
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  height: 1.05em;
+  overflow: hidden;
+}
+.logo__odo-mask {
+  display: inline-block;
+  height: 1.05em;
+  line-height: 1.05em;
+  overflow: hidden;
+  vertical-align: top;
+}
+.logo__odo-strip {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+.logo__odo-cell {
+  display: block;
+  height: 1.05em;
+  line-height: 1.05em;
+  text-align: center;
 }
 
 /* Header & HUD */
@@ -758,21 +780,43 @@ select {
   overflow: hidden;
   clip-path: inset(0% 0%);
   display: inline-block;
+  vertical-align: bottom;
 }
-.roll span {
+.letters__visual {
+  display: inline-flex;
+  align-items: baseline;
+}
+.roll .letters__char {
   white-space: nowrap;
   text-shadow: 0 var(--roll) currentColor;
   transition: translate 0.5s calc(var(--index, 0) * 12.5ms) var(--ease-out-expo);
   display: inline-block;
   translate: 0;
+  will-change: translate;
+}
+.letters--tactile {
+  display: inline-block;
+  cursor: default;
+}
+.letters--tactile .letters__char {
+  display: inline-block;
+  will-change: transform;
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .btn--solid:hover::before {
     scale: 0.96;
   }
-  .btn:hover .roll span,
-  .navpill__link:hover .roll span,
-  .cmdk:hover .roll span {
+  .btn:hover .roll .letters__char,
+  .btn:focus-visible .roll .letters__char,
+  .navpill__link:hover .roll .letters__char,
+  .navpill__link:focus-visible .roll .letters__char,
+  .cmdk:hover .roll .letters__char,
+  .cmdk:focus-visible .roll .letters__char,
+  .row:hover .roll .letters__char,
+  .row:focus-visible .roll .letters__char,
+  .roll:hover .letters__char,
+  a:hover > .roll .letters__char,
+  button:hover > .roll .letters__char {
     translate: 0 calc(var(--roll) * -1);
   }
 }

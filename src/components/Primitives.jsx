@@ -1,22 +1,10 @@
-import React from "react";
+import React, { useEffect, useId, useRef } from "react";
+import gsap from "gsap";
+import AnimatedLetters from "./AnimatedLetters";
+import { veilBus } from "../utils/veilBus";
 
-export function RollText({ text, className = "" }) {
-  const chars = [...String(text)];
-  return (
-    <span className={`roll ${className}`} aria-hidden="true">
-      {chars.map((ch, idx) => (
-        <span
-          key={idx}
-          style={{
-            "--index": idx,
-            whiteSpace: ch === " " ? "pre" : undefined,
-          }}
-        >
-          {ch}
-        </span>
-      ))}
-    </span>
-  );
+export function RollText({ text, className = "", mode = "roll" }) {
+  return <AnimatedLetters text={text} mode={mode} className={className} />;
 }
 
 export function ArrowUpRightIcon() {
@@ -75,7 +63,7 @@ export function LinkCircle({ direction = "up-right", className = "" }) {
 export function SectionLabel({ children, size = "lg", as: Tag = "h2", className = "" }) {
   return (
     <Tag className={`section-label section-label--${size} ${className}`}>
-      {children}
+      {typeof children === "string" ? <AnimatedLetters text={children} mode="tactile" strength={2.4} /> : children}
       <span className="section-label__mark" aria-hidden="true">
         {" "}
         ::
@@ -84,14 +72,155 @@ export function SectionLabel({ children, size = "lg", as: Tag = "h2", className 
   );
 }
 
-export function BrandLogo({ word = "" }) {
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+function buildOdometerColumn(fromChar, toChar, extraSteps) {
+  const chars = [fromChar || " "];
+  for (let i = 0; i < extraSteps; i++) {
+    chars.push(ALPHABET[Math.floor(Math.random() * ALPHABET.length)]);
+  }
+  chars.push(toChar || " ");
+  return chars;
+}
+
+export function BrandLogo({ word = "", animate = true }) {
   const display = word || "V";
   const isSingle = !word;
+  const wordRef = useRef(null);
+  const shownRef = useRef(display);
+  const tlRef = useRef(null);
+  const filterIdPrefix = useId().replace(/:/g, "");
+
+  useEffect(() => {
+    const el = wordRef.current;
+    if (!el) return;
+
+    const prev = shownRef.current;
+    if (!animate || prev === display) {
+      shownRef.current = display;
+      el.textContent = display;
+      return;
+    }
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      shownRef.current = display;
+      el.textContent = display;
+      return;
+    }
+
+    const startRoll = () => {
+      if (!el.isConnected) return;
+      tlRef.current?.kill();
+      shownRef.current = display;
+
+      const prevChars = [...prev];
+      const nextChars = [...display];
+      const cols = Math.max(prevChars.length, nextChars.length);
+
+      el.textContent = "";
+      const tl = gsap.timeline({
+        onComplete: () => {
+          if (el.isConnected) el.textContent = display;
+        },
+      });
+      tlRef.current = tl;
+
+      for (let i = 0; i < cols; i++) {
+        const fromCh = prevChars[i] ?? " ";
+        const toCh = nextChars[i] ?? " ";
+        const mask = document.createElement("span");
+        mask.className = "logo__odo-mask";
+
+        const strip = document.createElement("span");
+        strip.className = "logo__odo-strip";
+        const steps = 4;
+        const seq = buildOdometerColumn(fromCh, toCh, steps);
+
+        seq.forEach((ch) => {
+          const cell = document.createElement("span");
+          cell.className = "logo__odo-cell";
+          cell.textContent = ch;
+          if (ch === " ") cell.style.whiteSpace = "pre";
+          strip.appendChild(cell);
+        });
+
+        mask.appendChild(strip);
+        el.appendChild(mask);
+
+        const filterEl = document.getElementById(`${filterIdPrefix}-mb-${i}`);
+        const blurObj = { v: 0 };
+
+        tl.fromTo(
+          strip,
+          { yPercent: 0 },
+          {
+            yPercent: -((seq.length - 1) / seq.length) * 100,
+            duration: 0.5,
+            ease: "expo.out",
+          },
+          i * 0.04
+        );
+
+        if (filterEl) {
+          strip.style.filter = `url(#${filterIdPrefix}-f-${i})`;
+          tl.to(
+            blurObj,
+            {
+              v: 1.25,
+              duration: 0.16,
+              ease: "power2.out",
+              onUpdate: () => filterEl.setAttribute("stdDeviation", `0 ${blurObj.v.toFixed(2)}`),
+            },
+            i * 0.04
+          ).to(
+            blurObj,
+            {
+              v: 0,
+              duration: 0.34,
+              ease: "expo.out",
+              onUpdate: () => filterEl.setAttribute("stdDeviation", `0 ${blurObj.v.toFixed(2)}`),
+            },
+            i * 0.04 + 0.16
+          );
+        }
+      }
+    };
+
+    if (veilBus.active) {
+      const onReveal = (evt) => {
+        const delayMs = ((evt?.detail?.wipeDur ?? 0) * 0.32) * 1000;
+        window.setTimeout(startRoll, delayMs);
+      };
+      window.addEventListener("veil:reveal", onReveal, { once: true });
+      return () => {
+        window.removeEventListener("veil:reveal", onReveal);
+        tlRef.current?.kill();
+      };
+    }
+
+    startRoll();
+    return () => tlRef.current?.kill();
+  }, [display, animate, filterIdPrefix]);
+
   return (
     <span className="logo" aria-hidden="true">
+      {animate && (
+        <svg style={{ position: "absolute", width: 0, height: 0, overflow: "hidden" }} aria-hidden="true">
+          <defs>
+            {Array.from({ length: 12 }).map((_, idx) => (
+              <filter key={idx} id={`${filterIdPrefix}-f-${idx}`} x="-20%" y="-60%" width="140%" height="220%">
+                <feGaussianBlur id={`${filterIdPrefix}-mb-${idx}`} stdDeviation="0 0" />
+              </filter>
+            ))}
+          </defs>
+        </svg>
+      )}
       <span className="logo__shape logo__circle">K</span>
       <span className={`logo__shape logo__capsule ${isSingle ? "logo__capsule--single" : ""}`}>
-        <span className="logo__word">{display}</span>
+        <span ref={wordRef} className="logo__word">
+          {display}
+        </span>
       </span>
     </span>
   );

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getLabBySlug, LAB_EXPERIMENTS } from "../data/lab";
-import { SectionLabel } from "../components/Primitives";
+import { RollText, SectionLabel } from "../components/Primitives";
+import AnimatedLetters from "../components/AnimatedLetters";
 import Footer from "../components/Footer";
 import "../styles/lab.scss";
 
@@ -140,6 +141,81 @@ export default function LabDetailPage() {
         ctx.moveTo(cx, cy);
         ctx.lineTo(cx + Math.cos(curAngle) * r * 0.72, cy + Math.sin(curAngle) * r * 0.72);
         ctx.stroke();
+      } else if (exp.slug === "agent-graph") {
+        // Multi-agent orchestration routing topology
+        const labels = ["PLANNER", "RAG INDEX", "TOOL EXEC", "MCP HOST", "VERIFIER"];
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+        const rx = w * 0.34;
+        const ry = h * 0.28;
+        const pts = labels.map((label, i) => {
+          const ang = (i / labels.length) * Math.PI * 2 - Math.PI * 0.5;
+          return {
+            label,
+            x: cx + Math.cos(ang) * rx,
+            y: cy + Math.sin(ang) * ry,
+          };
+        });
+        const pulse = (time * 0.85) % labels.length;
+        const activeFrom = Math.floor(pulse);
+        const activeTo = (activeFrom + 1) % labels.length;
+        const frac = pulse - activeFrom;
+
+        pts.forEach((p, i) => {
+          pts.forEach((q, j) => {
+            if (j <= i) return;
+            const hot = (i === activeFrom && j === activeTo) || (j === activeFrom && i === activeTo);
+            ctx.strokeStyle = hot ? mint : ink;
+            ctx.globalAlpha = hot ? 0.8 : 0.14;
+            ctx.lineWidth = (hot ? 2.4 : 1) * dpr;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(q.x, q.y);
+            ctx.stroke();
+          });
+        });
+
+        const a = pts[activeFrom];
+        const b = pts[activeTo];
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = coral;
+        ctx.beginPath();
+        ctx.arc(a.x + (b.x - a.x) * frac, a.y + (b.y - a.y) * frac, 6 * dpr, 0, Math.PI * 2);
+        ctx.fill();
+
+        pts.forEach((p, i) => {
+          const isHot = i === activeFrom || i === activeTo;
+          ctx.fillStyle = isHot ? mint : paper;
+          ctx.strokeStyle = isHot ? mint : ink;
+          ctx.lineWidth = 2 * dpr;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 16 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = isHot ? "#0f0f0f" : ink;
+          ctx.font = `${10 * dpr}px Geist Mono, monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText(p.label, p.x, p.y + 30 * dpr);
+        });
+      } else if (exp.slug === "kinetic-type") {
+        // Proximal letter displacement interactive word field
+        const letters = [..."KISHORE::SYSTEMS"];
+        const startX = w * 0.1;
+        const stepX = (w * 0.8) / Math.max(1, letters.length - 1);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        letters.forEach((ch, idx) => {
+          const gx = startX + idx * stepX;
+          const dist = Math.hypot(gx - px, h * 0.5 - py);
+          const pull = pointerRef.current.active ? Math.max(0, 1 - dist / (160 * dpr)) : 0;
+          const wave = Math.sin(time * 2.2 + idx * 0.45) * 14 * dpr * k;
+          const gy = h * 0.5 + wave - pull * 42 * dpr;
+          ctx.fillStyle = pull > 0.2 ? coral : mint;
+          ctx.globalAlpha = 0.45 + 0.55 * (1 - Math.abs(wave) / (20 * dpr + 1));
+          ctx.font = `600 ${Math.round((28 + pull * 16) * dpr)}px Geist, sans-serif`;
+          ctx.fillText(ch, gx, gy);
+        });
+        ctx.globalAlpha = 1;
       } else {
         // Spring matrix / live cursor repulsion lattice
         const cols = 10;
@@ -180,7 +256,7 @@ export default function LabDetailPage() {
     <>
       <section className="lab-detail container" aria-labelledby="lab-detail-title">
         <Link to="/lab" className="proj__back text-mono-label">
-          ← Back to Lab index
+          <RollText text="← Back to Lab index" />
         </Link>
 
         <div className="proj__eyebrow">
@@ -189,7 +265,7 @@ export default function LabDetailPage() {
           <span className="chip text-tag">{exp.year}</span>
         </div>
         <h1 id="lab-detail-title" className="text-h1" style={{ margin: "var(--s-8) 0 var(--s-8)" }}>
-          {exp.name}
+          <AnimatedLetters text={exp.name} mode="tactile" strength={3.2} />
         </h1>
         <p className="text-lead u-muted" style={{ margin: 0, maxWidth: "42rem" }}>
           {exp.summary}

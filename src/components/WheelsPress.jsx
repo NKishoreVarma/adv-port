@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import * as THREE from "three";
 import { PROJECTS } from "../data/projects";
 import {
@@ -8,6 +8,8 @@ import {
   createProjectDepthDataUrl,
 } from "../utils/projectArtwork";
 import { RollText, SectionLabel } from "./Primitives";
+import AnimatedLetters from "./AnimatedLetters";
+import { veilBus } from "../utils/veilBus";
 import "../styles/wheels.scss";
 
 const SHEET_WARP_GLSL = `
@@ -269,11 +271,13 @@ function SplitDrumText({ text, turning }) {
 }
 
 export default function WheelsPress({ onHoverLabel }) {
-  const navigate = useNavigate();
+  const navigate = (to) => veilBus.navigate(to);
   const stageRef = useRef(null);
   const canvasRef = useRef(null);
 
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
   const [webglFailed, setWebglFailed] = useState(false);
   const [stacked, setStacked] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -978,7 +982,9 @@ export default function WheelsPress({ onHoverLabel }) {
                 data-cursor="OPEN"
               >
                 <span className="hv2__row-meta">0{idx + 1}</span>
-                <span className="row__label text-body">{project.name}</span>
+                <span className="row__label text-body">
+                  <AnimatedLetters text={project.name} mode="roll" />
+                </span>
                 <span className="row__note text-caption">{project.category}</span>
                 <span className="row__line" aria-hidden="true" />
                 <span className="row__tags">
