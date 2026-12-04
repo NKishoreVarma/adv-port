@@ -31,7 +31,20 @@ export default function WritingPage() {
 
   return (
     <>
-      <section className="writing-hero" aria-labelledby="writing-heading">
+      <section
+        className="writing-hero"
+        aria-labelledby="writing-heading"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            stepFolder(1);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            stepFolder(-1);
+          }
+        }}
+      >
         <h1 id="writing-heading" className="u-sr-only">
           Writing — Drafts &amp; Technical Notes
         </h1>

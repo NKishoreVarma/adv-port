@@ -11,6 +11,24 @@ const ODO_PROFILES = {
   },
 };
 
+const waitForImagesAndFonts = async () => {
+  const jobs = [
+    Promise.race([document.fonts?.ready || Promise.resolve(), new Promise((r) => setTimeout(r, 1400))]),
+    document.readyState === "complete"
+      ? Promise.resolve()
+      : new Promise((r) => {
+          window.addEventListener("load", r, { once: true });
+          setTimeout(r, 1500);
+        }),
+  ];
+  document.querySelectorAll("main img").forEach((img) => {
+    if (img.getBoundingClientRect().top < window.innerHeight * 1.5 && typeof img.decode === "function") {
+      jobs.push(Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 1200))]));
+    }
+  });
+  await Promise.allSettled(jobs);
+};
+
 const CLIP_COVERED = "inset(0% 0% 0% 0%)";
 const CLIP_BOTTOM_EDGE = "inset(100% 0% 0% 0%)";
 const CLIP_TOP_OFF = "inset(0% 0% 100% 0%)";
@@ -201,6 +219,7 @@ export default function VeilCurtain({ routeKey }) {
   const navMachineRef = useRef({
     tl: null,
     watchdog: 0,
+    holdTimer: 0,
     seq: 0,
     pendingPath: null,
     waitingForRouteSwap: false,
@@ -534,6 +553,29 @@ export default function VeilCurtain({ routeKey }) {
         onComplete: () => {
           if (machine.seq !== mySeq) return;
           veilBus.setState("covered");
+          // If route chunk/assets take >340ms while covered, trigger Carter startHold climbing odometer!
+          window.clearTimeout(machine.holdTimer);
+          machine.holdTimer = window.setTimeout(() => {
+            if (machine.seq === mySeq && veilBus.state === "covered") {
+              setShowBootCounter(true);
+              requestAnimationFrame(() => {
+                const strip = stripRef.current;
+                const travel = travelRef.current;
+                if (travel) {
+                  gsap.fromTo(travel, { y: 80 }, { y: -Math.max(120, window.innerHeight * 0.42), duration: 0.9, ease: "power2.out" });
+                }
+                if (strip) {
+                  const proxy = { idx: 0 };
+                  gsap.to(proxy, {
+                    idx: ODO_PROFILES.climb.cells.length - 1,
+                    duration: 0.9,
+                    ease: "power2.out",
+                    onUpdate: () => { strip.style.transform = `translateY(${-proxy.idx}em)`; },
+                  });
+                }
+              });
+            }
+          }, 340);
           rrNavigate(targetUrl.pathname + targetUrl.search + targetUrl.hash, options);
         },
       });
@@ -645,7 +687,6 @@ export default function VeilCurtain({ routeKey }) {
 
     const strip = stripRef.current;
     const travel = travelRef.current;
-    const cells = ODO_PROFILES.climb.cells;
 
     // Hard watchdog guarantee so initial boot never gets stuck
     machine.watchdog = window.setTimeout(() => {
@@ -655,51 +696,54 @@ export default function VeilCurtain({ routeKey }) {
     }, BOOT_WATCHDOG_MS);
 
     const runBoot = async () => {
+      const cells = ODO_PROFILES.climb.cells;
+      const rests = ODO_PROFILES.climb.rests;
+      const itemH = travel?.offsetHeight || window.innerHeight * 0.12;
+      const climbMax = Math.max(0, window.innerHeight - itemH - 48);
+
+      const readiness = waitForImagesAndFonts();
+
       if (travel) {
-        gsap.set(travel, { y: 24, opacity: 0 });
-        gsap.to(travel, { y: 0, opacity: 1, duration: 0.42, ease: "expo.out" });
+        gsap.set(travel, { y: itemH + 48 });
+        gsap.to(travel, { y: 0, duration: 0.5, ease: "expo.out" });
       }
 
-      const readiness = Promise.allSettled([
-        Promise.race([document.fonts?.ready || Promise.resolve(), new Promise((r) => setTimeout(r, 1400))]),
-        document.readyState === "complete"
-          ? Promise.resolve()
-          : new Promise((r) => {
-              window.addEventListener("load", r, { once: true });
-              setTimeout(r, 1500);
-            }),
-      ]);
-
-      if (strip) {
+      if (strip && !cancelled) {
         const proxy = { idx: 0 };
-        const travelMax = Math.max(0, window.innerHeight * 0.22);
         await new Promise((resolve) => {
           const hop = gsap.timeline({ onComplete: resolve });
           machine.tl = hop;
-          const stops = [2, 4, 6, 8, cells.length - 1];
-          stops.forEach((targetIdx, sIdx) => {
+          for (let sIdx = 1; sIdx < rests.length; sIdx++) {
+            const prevIdx = rests[sIdx - 1];
+            const targetIdx = rests[sIdx];
             const pct = cells[targetIdx] / 100;
+            const scale = 0.85 + 0.55 * (sIdx / (rests.length - 1));
             hop.to(proxy, {
               idx: targetIdx,
-              duration: 0.14 + sIdx * 0.03,
-              ease: "power1.inOut",
+              duration: (0.14 + (targetIdx - prevIdx) * 0.085) * scale,
+              ease: "power2.out",
               onUpdate: () => {
                 strip.style.transform = `translateY(${-proxy.idx}em)`;
-                if (travel && travelMax > 0) {
-                  gsap.set(travel, { y: -travelMax * (pct * 0.45) });
+                if (travel && climbMax > 0) {
+                  const floorI = Math.floor(proxy.idx);
+                  const ceilI = Math.min(cells.length - 1, floorI + 1);
+                  const val = cells[floorI] + (cells[ceilI] - cells[floorI]) * (proxy.idx - floorI);
+                  gsap.set(travel, { y: -climbMax * (val / 100) });
                 }
               },
             });
-            if (sIdx < stops.length - 1) {
-              hop.to({}, { duration: 0.05 });
+            if (sIdx < rests.length - 1) {
+              hop.to({}, { duration: 0.08 * scale });
+            } else {
+              void pct;
             }
-          });
+          }
         });
       }
 
       await readiness;
       if (cancelled || veilBus.state !== "boot") return;
-      await new Promise((r) => setTimeout(r, 90));
+      await new Promise((r) => setTimeout(r, 160));
       if (cancelled || veilBus.state !== "boot") return;
       runReveal({ mode: "boot", dur: REVEAL_BOOT_DUR, exitBoot: true });
     };
@@ -714,23 +758,29 @@ export default function VeilCurtain({ routeKey }) {
     };
   }, [renderVeilGL, runReveal]);
 
-  // Trigger Stage 3 reveal once React commits the new route behind the covered curtain
+  // Trigger Stage 3 reveal once React commits the new route (and critical images/fonts decode)
   useEffect(() => {
     const machine = navMachineRef.current;
     if (!machine.waitingForRouteSwap) return;
     machine.waitingForRouteSwap = false;
     machine.pendingPath = null;
 
+    let cancelled = false;
     let raf1 = 0;
     let raf2 = 0;
     raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(async () => {
+        await waitForImagesAndFonts();
+        if (cancelled) return;
+        window.clearTimeout(machine.holdTimer);
         resetMainRecede();
-        runReveal({ mode: "nav", dur: REVEAL_NAV_DUR });
+        runReveal({ mode: "nav", dur: REVEAL_NAV_DUR, exitBoot: true });
       });
     });
 
     return () => {
+      cancelled = true;
+      window.clearTimeout(machine.holdTimer);
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
     };

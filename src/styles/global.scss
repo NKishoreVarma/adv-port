@@ -316,8 +316,6 @@ select {
   position: fixed;
   inset: 0;
   z-index: 1250;
-  display: grid;
-  place-items: center;
   background: var(--paper);
   pointer-events: none;
   visibility: hidden;
@@ -333,36 +331,57 @@ select {
   pointer-events: none;
 }
 .veil__boot {
-  position: relative;
+  position: absolute;
+  inset: 0;
   z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-20);
+  padding: var(--s-24);
+  color: var(--ink);
+  pointer-events: none;
+}
+.veil__word {
+  position: absolute;
+  inset-block-end: var(--s-24);
+  inset-inline-start: var(--s-24);
 }
 .veil__travel {
-  height: 1.3em;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono-meta);
-  color: var(--ink-muted);
+  position: absolute;
+  inset-block-end: var(--s-24);
+  inset-inline-end: var(--s-24);
+  transform: translateY(calc(100% + var(--s-24)));
+}
+@media (prefers-reduced-motion: reduce) {
+  .veil__travel {
+    transform: none;
+  }
+}
+.veil__count {
+  min-inline-size: calc(3ch + 3 * var(--track-display, -0.04em));
+  user-select: none;
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-display);
+  letter-spacing: var(--track-display, -0.04em);
+  line-height: 1;
+  display: flex;
 }
 .veil__digit {
-  display: inline-block;
-  height: 1.2em;
-  line-height: 1.2em;
+  inline-size: calc(3ch + 3 * var(--track-display, -0.04em));
+  contain: layout paint;
+  block-size: 1em;
+  display: block;
   overflow: hidden;
 }
 .veil__digit-strip {
-  display: flex;
-  flex-direction: column;
   will-change: transform;
+  display: block;
 }
 .veil__digit-cell {
-  height: 1.2em;
-  line-height: 1.2em;
-  text-align: center;
+  white-space: nowrap;
+  text-align: end;
+  block-size: 1em;
+  line-height: 1;
+  display: block;
 }
 
 /* Logo (K | V morphing capsule) */
