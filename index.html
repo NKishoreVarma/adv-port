@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1e1e1e" data-light="#d6d6d5" data-dark="#1e1e1e" />
+    <title>Kishore Varma :: AI Engineer &amp; Creative 3D Developer</title>
+    <meta
+      name="description"
+      content="Portfolio of Nagaraju Kishore Varma — AI Engineer, Backend & Full-Stack Developer, and Creative 3D Web Developer based in India."
+    />
+    <meta name="author" content="Nagaraju Kishore Varma" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300..700&family=Geist:wght@300..700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (() => {
+        try {
+          const t = localStorage.getItem("theme");
+          const dark =
+            t === "light"
+              ? false
+              : t === "system"
+                ? window.matchMedia("(prefers-color-scheme: dark)").matches
+                : true;
+          document.documentElement.dataset.theme = dark ? "dark" : "light";
+        } catch (e) {
+          document.documentElement.dataset.theme = "dark";
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

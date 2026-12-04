@@ -1,0 +1,421 @@
+.ov3 {
+  position: relative;
+  min-height: 100svh;
+  padding-top: clamp(7.2rem, 13svh, 9.5rem);
+  padding-bottom: var(--s-64);
+  overflow: hidden;
+  z-index: 2;
+}
+
+.ov3__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-16);
+  margin-bottom: var(--s-24);
+}
+
+.ov3__title {
+  margin: var(--s-8) 0 0;
+}
+
+.ov3__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+
+.ov3__reset {
+  border: 1px solid var(--line);
+  background: var(--chrome-bg);
+  color: var(--ink-muted);
+  border-radius: var(--r-pill);
+  padding: var(--s-6) var(--s-12);
+  cursor: pointer;
+  transition: color 0.2s var(--ease-out-quad), background-color 0.2s var(--ease-out-quad);
+}
+
+.ov3__reset:hover {
+  color: var(--ink);
+  background: var(--fill);
+}
+
+.ov3__board {
+  position: relative;
+  width: 100%;
+  min-height: clamp(44rem, 78svh, 54rem);
+}
+
+.ov3__card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: box-shadow 0.35s var(--ease-out-expo);
+}
+
+.ov3__card.is-dragging {
+  cursor: grabbing;
+  z-index: 40 !important;
+}
+
+.ov3__card.is-focused {
+  z-index: 35 !important;
+}
+
+/* 1. Stamp Portrait Card */
+.stamp {
+  width: min(23.5rem, 88vw);
+  background: var(--card-solid);
+  background-image: var(--sheet-tex);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-16);
+  box-shadow: var(--shadow-card);
+}
+
+.stamp::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 2px dotted color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: var(--r-lg);
+  pointer-events: none;
+}
+
+.stamp__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-8);
+  margin-bottom: var(--s-12);
+  color: var(--ink-muted);
+}
+
+.stamp__frame {
+  position: relative;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  border: 1px solid var(--img-outline);
+  background: var(--surface);
+  aspect-ratio: 4 / 3.2;
+}
+
+.stamp__postmark {
+  position: absolute;
+  top: var(--s-10);
+  right: var(--s-10);
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  border: 1.5px dashed color-mix(in srgb, var(--accent-mint) 65%, var(--ink));
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--accent-mint);
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  line-height: 1.25;
+  transform: rotate(-14deg);
+  pointer-events: none;
+  background: color-mix(in srgb, var(--paper) 65%, transparent);
+}
+
+.stamp__bio {
+  margin-top: var(--s-14);
+}
+
+.stamp__name {
+  margin: 0 0 var(--s-4);
+}
+
+.stamp__role {
+  margin: 0 0 var(--s-10);
+  color: var(--ink-muted);
+}
+
+.stamp__summary {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.stamp__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-6);
+  margin-top: var(--s-14);
+  padding-top: var(--s-12);
+  border-top: 1px solid var(--line);
+}
+
+.stamp__btn {
+  border: 1px solid var(--line);
+  background: var(--fill);
+  color: var(--ink);
+  border-radius: var(--r-sm);
+  padding: var(--s-6) var(--s-10);
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease-out-quad), transform 0.14s var(--ease-out-quad);
+}
+
+.stamp__btn:hover {
+  background: var(--fill-strong);
+}
+
+.stamp__btn:active {
+  transform: scale(0.97);
+}
+
+/* 2. Telemetry Card */
+.telemetry {
+  width: min(22.5rem, 88vw);
+  background: var(--card-solid);
+  background-image: var(--sheet-tex);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  padding: var(--s-18);
+  box-shadow: var(--shadow-card);
+}
+
+.telemetry__tape {
+  position: absolute;
+  top: -10px;
+  right: 22px;
+  width: 4.5rem;
+  height: 1.25rem;
+  background: color-mix(in srgb, var(--accent-coral) 32%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-coral) 45%, transparent);
+  transform: rotate(3deg);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.telemetry__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--s-12);
+}
+
+.telemetry__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-mint);
+}
+
+.telemetry__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-mint);
+  animation: hud-pulse 2s infinite;
+}
+
+.telemetry__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-10);
+  margin-bottom: var(--s-14);
+}
+
+.telemetry__cell {
+  padding: var(--s-8) var(--s-10);
+  border-radius: var(--r-md);
+  background: var(--fill);
+}
+
+.telemetry__k {
+  display: block;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+}
+
+.telemetry__matrix {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 3px;
+  margin-top: var(--s-8);
+}
+
+.telemetry__sq {
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent-mint) calc(var(--lvl, 1) * 24%), var(--fill));
+}
+
+/* 3. Engine / Console Deck */
+.console {
+  width: min(25rem, 90vw);
+  background: var(--card-solid);
+  background-image: var(--sheet-tex);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2xl);
+  padding: var(--s-18);
+  box-shadow: var(--shadow-card);
+}
+
+.console__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--s-12);
+}
+
+.console__screen {
+  border-radius: var(--r-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: var(--s-14);
+  margin-bottom: var(--s-12);
+}
+
+.console__wave {
+  width: 100%;
+  height: 54px;
+  display: block;
+  margin-bottom: var(--s-10);
+}
+
+.console__pillar-title {
+  margin: 0 0 var(--s-4);
+}
+
+.console__pillar-detail {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.console__tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-6);
+}
+
+.console__tab {
+  border: 1px solid var(--line);
+  background: var(--fill);
+  color: var(--ink-muted);
+  border-radius: var(--r-sm);
+  padding: var(--s-6) var(--s-8);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s;
+}
+
+.console__tab[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--seg-bg);
+  border-color: color-mix(in srgb, var(--accent-mint) 55%, var(--line));
+}
+
+/* Dialog modals inside About */
+.about-dialog {
+  width: min(46rem, calc(100vw - var(--margin) * 2));
+  max-height: min(82svh, 46rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2xl);
+  background: var(--popover);
+  background-image: var(--sheet-tex);
+  color: var(--ink);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+}
+
+.about-dialog__inner {
+  display: flex;
+  flex-direction: column;
+  max-height: min(82svh, 46rem);
+}
+
+.about-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-16) var(--s-20);
+  border-bottom: 1px solid var(--line);
+}
+
+.about-dialog__body {
+  padding: var(--s-20);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.about-exp + .about-exp {
+  margin-top: var(--s-18);
+  padding-top: var(--s-18);
+  border-top: 1px solid var(--line);
+}
+
+.about-exp__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-8);
+  margin-bottom: var(--s-8);
+}
+
+.about-exp__points {
+  margin: var(--s-10) 0 0;
+  padding-left: var(--s-18);
+  color: var(--ink-muted);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+
+.about-skills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--s-18);
+}
+
+.about-skills__col h3 {
+  margin: 0 0 var(--s-10);
+  color: var(--ink);
+}
+
+.about-skills__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-6);
+}
+
+.about-letter p {
+  margin: 0 0 var(--s-14);
+  color: var(--ink-muted);
+}
+
+.about-letter p:first-child {
+  color: var(--ink);
+}
+
+@media (max-width: 60rem) {
+  .ov3__board {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-24);
+  }
+  .ov3__card {
+    position: relative;
+    width: 100%;
+    max-width: 34rem;
+    transform: none !important;
+    cursor: default;
+  }
+  .stamp,
+  .telemetry,
+  .console {
+    width: 100%;
+  }
+}

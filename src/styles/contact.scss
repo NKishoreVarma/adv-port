@@ -1,0 +1,311 @@
+.contact {
+  padding-block: clamp(8rem, 15svh, 11rem) var(--s-96);
+  position: relative;
+  z-index: 2;
+  min-height: 100svh;
+}
+
+.contact__stage {
+  position: relative;
+  max-width: 58rem;
+  margin-inline: auto;
+}
+
+/* Printed Letter Form (Stationery Sheet) */
+.letter {
+  background: var(--card-solid);
+  background-image: var(--sheet-tex);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: clamp(var(--s-24), 5vw, var(--s-48));
+  padding-right: clamp(var(--s-24), 10vw, var(--s-80));
+  box-shadow: var(--shadow-modal);
+  position: relative;
+}
+
+.letter__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-16);
+  padding-bottom: var(--s-20);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--s-24);
+}
+
+.letter__seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.letter__seal span {
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.letter__fromline h1 {
+  margin: 0 0 2px;
+  font-size: var(--fs-h5);
+  font-weight: var(--fw-medium);
+}
+
+.letter__fromline p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.letter__date {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  margin: 0 0 var(--s-16);
+}
+
+.letter__salutation {
+  font-size: var(--fs-lead);
+  margin: 0 0 var(--s-20);
+}
+
+.letter__row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: var(--s-12);
+  align-items: baseline;
+  padding-block: var(--s-12);
+  border-bottom: 1px solid var(--line);
+}
+
+.letter__label {
+  color: var(--ink-muted);
+}
+
+.letter__radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-12);
+}
+
+.letter__check {
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 2px 0;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  transition: color 0.2s;
+}
+
+.letter__check[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: var(--fw-mono-semibold);
+}
+
+.letter__input,
+.letter__textarea {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--ink);
+  padding: 0;
+}
+
+.letter__input::placeholder,
+.letter__textarea::placeholder {
+  color: var(--ink-muted);
+}
+
+.letter__body-wrap {
+  padding-top: var(--s-18);
+  padding-bottom: var(--s-18);
+  border-bottom: 1px solid var(--line);
+}
+
+.letter__textarea {
+  min-height: 10rem;
+  resize: vertical;
+  line-height: 1.85;
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent calc(1.85em - 1px),
+    var(--line) calc(1.85em - 1px),
+    var(--line) 1.85em
+  );
+}
+
+.letter__sig-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-14);
+  padding-top: var(--s-20);
+}
+
+.letter__sig-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-12);
+  padding: var(--s-6) var(--s-12);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+  background: var(--fill);
+  cursor: pointer;
+  min-height: 3.1rem;
+}
+
+.letter__sig-img {
+  height: 2.2rem;
+  width: auto;
+  display: block;
+}
+
+.letter__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-10);
+  margin-top: var(--s-24);
+}
+
+.letter__channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-12);
+  margin-top: var(--s-20);
+  padding-top: var(--s-16);
+  border-top: 1px solid var(--line);
+}
+
+/* Paperclip-pinned Serrated Job Ticket Stub (overlaps letter top-right on desktop) */
+.stub {
+  position: absolute;
+  top: -1.4rem;
+  right: -1.5rem;
+  width: 19rem;
+  background: var(--surface);
+  background-image: var(--sheet-tex);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: var(--s-18) var(--s-18) var(--s-16);
+  box-shadow: var(--shadow-modal);
+  transform: rotate(1.2deg);
+  z-index: 4;
+}
+
+.stub__clip {
+  position: absolute;
+  top: -0.9rem;
+  left: 1rem;
+  width: 1.5rem;
+  height: 3rem;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.stub__head {
+  padding-left: 1.8rem;
+  padding-bottom: var(--s-10);
+  border-bottom: 1px dashed var(--line);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  line-height: 1.35;
+}
+
+.stub__dl {
+  margin: var(--s-12) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+}
+
+.stub__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-10);
+  font-size: 0.68rem;
+}
+
+.stub__row dt {
+  color: var(--ink-muted);
+}
+
+.stub__row dd {
+  margin: 0;
+  text-align: right;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.stub__barcode {
+  margin-top: var(--s-12);
+  padding-top: var(--s-10);
+  border-top: 1px dashed var(--line);
+  text-align: center;
+}
+
+/* Signature Pad Dialog */
+.slip {
+  width: min(32rem, calc(100vw - var(--margin) * 2));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-2xl);
+  background: var(--popover);
+  color: var(--ink);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+}
+
+.slip__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--s-14) var(--s-18);
+  border-bottom: 1px solid var(--line);
+}
+
+.slip__pad {
+  width: 100%;
+  height: 13rem;
+  display: block;
+  background: var(--surface);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.slip__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s-10);
+  padding: var(--s-14) var(--s-18);
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 62rem) {
+  .stub {
+    position: relative;
+    top: 0;
+    right: 0;
+    width: 100%;
+    transform: none;
+    margin-top: var(--s-24);
+  }
+  .letter {
+    padding-right: clamp(var(--s-20), 5vw, var(--s-36));
+  }
+  .letter__row {
+    grid-template-columns: 1fr;
+    gap: var(--s-4);
+  }
+}
