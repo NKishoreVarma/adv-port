@@ -116,6 +116,22 @@ float fbm(vec2 p) {
   return v;
 }
 
+// Sharp domain-warped ridged filaments for crisp monochrome nebula & silk striations
+float ridgeFbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.52;
+  float prev = 1.0;
+  for (int i = 0; i < 4; i++) {
+    float n = 1.0 - abs(noise(p) * 2.0 - 1.0);
+    n = n * n;
+    v += n * a * prev;
+    prev = clamp(n * 1.4, 0.2, 1.0);
+    p = p * 2.12 + vec2(1.7, -1.3);
+    a *= 0.48;
+  }
+  return v;
+}
+
 // Star layer with 4-point optical diffraction spikes revealed cleanly under wake & subtle resting glint
 float starLayer(vec2 uv, float scale, float wakeMask, float timeSec) {
   vec2 gv = fract(uv * scale) - 0.5;
@@ -192,72 +208,93 @@ void main() {
   float fx = abs(vUv.x - 0.58) - 0.0018;
   float crease = (smoothstep(0.006, 0.0, abs(fy)) * 0.5 + smoothstep(0.005, 0.0, abs(fx)) * 0.35) * mix(0.026, 0.014, uDark);
 
-  // ── 1. DARK SPACE PRISMATIC ECLIPSE + VOLUMETRIC BLACK HOLE SINGULARITY ──
-  // Deep cosmic void with subtle tactile paper-dust texture
-  float vignette = smoothstep(1.38, 0.12, length(centered));
-  float cosmosGrain = (fbm(spaceUv * 18.0 + vec2(0.0, uScroll * 0.0001)) - 0.5) * 0.032;
-  vec3 voidCol = mix(vec3(0.022, 0.024, 0.032), uPaper * 0.72, vignette * 0.55) + cosmosGrain;
+  // ── 1. CLEAN SCULPTED MONOCHROME BLACK HOLE + COSMIC FILAMENT TEXTURE ──
+  // Deep cosmic charcoal void with ultra-fine grain (clean backdrop, never muddy)
+  float vignette = smoothstep(1.36, 0.14, length(centered));
+  float cosmosGrain = (hash(px * 1.15) - 0.5) * 0.016;
+  vec3 voidCol = mix(vec3(0.018, 0.019, 0.024), uPaper * 0.62, vignette * 0.48) + cosmosGrain;
 
-  // Compact Sculpted Black Hole Singularity in upper-right void (radius 0.135)
-  vec2 bhCenter = vec2(asp * 0.27, 0.25) - parallax * 0.65;
+  // Compact Black Hole Singularity in upper-right void
+  vec2 bhCenter = vec2(asp * 0.27, 0.24) - parallax * 0.55;
   vec2 bhDelta = spaceUv - bhCenter;
+  float bhRadius = 0.096;
   float bhR = length(bhDelta);
   float bhAng = atan(bhDelta.y, bhDelta.x);
 
-  // Textured spiral accretion filaments & fine concentric photon ripples
-  float swirl = fbm(vec2(bhR * 34.0 - uTimeSec * 0.04, sin(bhAng * 2.0 + bhR * 12.0) * 1.6));
-  float filaments = fbm(vec2(bhR * 52.0, bhAng * 5.0 + swirl * 3.5));
-  float concentric = pow(max(0.0, 0.5 + 0.5 * cos((bhR - 0.135) * 145.0)), 5.0) * exp(-max(0.0, bhR - 0.135) * 14.0);
+  // Tilted accretion & diagonal dust-blade frame (~19 deg tilt like top-left to bottom-right)
+  float cT = 0.945;
+  float sT = 0.326;
+  vec2 bUv = vec2(cT * bhDelta.x + sT * bhDelta.y, -sT * bhDelta.x + cT * bhDelta.y);
 
-  // Jet-black horizon disk + crisp photon ring
-  float horizonMask = smoothstep(0.134, 0.114, bhR);
-  float photonRim = exp(-pow((bhR - 0.136) * 86.0, 2.0)) * 0.92
-                  + exp(-pow((bhR - 0.155) * 26.0, 2.0)) * 0.30;
+  // Tight black event horizon + razor-sharp photon rings with fine lensing ribs
+  float horizonMask = smoothstep(bhRadius + 0.004, bhRadius - 0.005, bhR);
+  float ringDist = bhR - bhRadius;
+  float rightBias = mix(0.45, 1.15, smoothstep(-0.07, 0.09, bUv.x));
+  float razorRing = exp(-pow(ringDist * 135.0, 2.0)) * 0.95
+                  + exp(-pow((ringDist - 0.014) * 78.0, 2.0)) * 0.42
+                  + exp(-pow((ringDist - 0.032) * 42.0, 2.0)) * 0.22;
+  float fineRibs = pow(max(0.0, 0.5 + 0.5 * cos(ringDist * 260.0 + sin(bhAng * 3.0) * 0.4)), 4.0)
+                 * exp(-max(0.0, ringDist) * 26.0) * smoothstep(-0.002, 0.008, ringDist);
+  float photonShell = (razorRing + fineRibs * 0.45) * rightBias;
 
-  // Sweeping diagonal lens-caustic jet filament across lower-left rim (Image 1 mood)
-  vec2 jetAxis = normalize(vec2(-0.56, -0.82));
-  float jetProj = dot(bhDelta, jetAxis);
-  float jetPerp = abs(dot(bhDelta, vec2(-jetAxis.y, jetAxis.x)));
-  float flareFilament = fbm(vec2(jetProj * 18.0, jetPerp * 32.0 + uTimeSec * 0.03));
-  float flareCurtain = exp(-jetPerp * 16.0) * smoothstep(-0.04, 0.28, jetProj) * smoothstep(0.62, 0.09, bhR) * (0.65 + 0.55 * flareFilament);
-  float coreBloom = exp(-dot(bhDelta - jetAxis * 0.14, bhDelta - jetAxis * 0.14) * 56.0) * 0.62;
-  float accretionGlow = (concentric * 0.26 + filaments * exp(-max(0.0, bhR - 0.12) * 9.5) * 0.19);
+  // Crisp domain-warped wispy monochrome nebula surrounding the singularity
+  vec2 nebWarp = vec2(
+    fbm(bhDelta * 6.5 + vec2(uTimeSec * 0.012, 0.0)),
+    fbm(bhDelta * 6.5 + vec2(4.2, -uTimeSec * 0.010))
+  ) * 0.14;
+  float wisp = ridgeFbm((bhDelta + nebWarp) * 8.5);
+  float haloShell = exp(-pow((bhR - (bhRadius + 0.095)) * 7.2, 2.0)) * smoothstep(0.04, 0.26, abs(bUv.x) + 0.06);
+  float nebula = pow(wisp, 1.35) * (haloShell * 0.72 + exp(-bhR * 3.4) * 0.18) * (1.0 - horizonMask);
+
+  // Diagonal slanted accretion ribbon & dark foreground dust lane cutting across left rim
+  float bladeCenter = -0.028 + 0.018 * (bUv.y * bUv.y * 2.2) + sin(bUv.y * 9.0 + uTimeSec * 0.02) * 0.004;
+  float bladeX = bUv.x - bladeCenter;
+  float bladeLen = exp(-pow(bUv.y / 0.56, 2.0));
+  float silkTex = ridgeFbm(vec2(bladeX * 44.0 + nebWarp.x * 2.5, bUv.y * 5.2 - uTimeSec * 0.03));
+  float silkStripes = pow(max(0.0, 0.5 + 0.5 * cos(bladeX * 210.0 + silkTex * 4.5)), 2.5);
+  float ribbonBody = exp(-pow(bladeX / 0.052, 2.0)) * bladeLen * (0.35 + 0.65 * silkTex * (0.55 + 0.45 * silkStripes));
+
+  // Foreground dark dust core inside the blade that cleanly carves the left limb of the photon ring
+  float dustCore = exp(-pow((bladeX + 0.005) / 0.019, 2.0)) * bladeLen * smoothstep(0.45, 0.06, bhR);
+  float edgeSheen = exp(-pow((abs(bladeX) - 0.022) / 0.018, 2.0)) * bladeLen * (0.5 + 0.5 * silkTex);
 
   // Tiny orbital satellite sphere below singularity with silver crescent rim
-  vec2 satPos = bhCenter + vec2(0.045, -0.25) - parallax * 0.3;
+  vec2 satPos = bhCenter + vec2(0.032, -0.22) - parallax * 0.25;
   vec2 satD = spaceUv - satPos;
   float satDist = length(satD);
-  float satBody = smoothstep(0.011, 0.0085, satDist);
-  float satCrescent = smoothstep(0.0115, 0.009, satDist) * smoothstep(-0.002, 0.008, dot(normalize(satD + 1e-5), normalize(bhCenter - satPos)));
+  float satBody = smoothstep(0.0085, 0.0065, satDist);
+  float satCrescent = smoothstep(0.009, 0.0068, satDist) * smoothstep(-0.002, 0.007, dot(normalize(satD + 1e-5), normalize(bhCenter - satPos)));
 
-  // Compose Black Hole colors (clean silver-indigo-white photon palette into textured dark space)
-  voidCol = mix(voidCol, vec3(0.010, 0.011, 0.016), horizonMask * 0.96);
-  vec3 silverViolet = mix(vec3(0.68, 0.72, 0.94), vec3(0.95, 0.96, 1.0), 0.52);
-  float totalBHGlow = (photonRim + accretionGlow * (1.0 - horizonMask * 0.85) + flareCurtain * 0.44 + coreBloom * 0.82) * (1.0 + wakeEnergy * 0.42);
-  voidCol += silverViolet * totalBHGlow * 0.42;
-  voidCol += vec3(1.0) * (photonRim * 0.28 + coreBloom * 0.26);
-  voidCol = mix(voidCol, vec3(0.016, 0.018, 0.024), satBody);
-  voidCol += vec3(0.86, 0.89, 1.0) * satCrescent * 0.62;
+  // Compose clean, restrained silver-monochrome black hole onto deep charcoal space
+  float wakeLift = 1.0 + wakeEnergy * 0.32;
+  float occludedRing = photonShell * (1.0 - horizonMask * 0.94) * (1.0 - dustCore * 0.88);
+  voidCol = mix(voidCol, vec3(0.006, 0.007, 0.009), clamp(horizonMask * 0.98 + dustCore * 0.82, 0.0, 1.0));
+  float lum = (occludedRing * 0.46 + nebula * 0.34 + ribbonBody * 0.32 + edgeSheen * 0.22) * wakeLift;
+  vec3 monoSilver = mix(vec3(0.76, 0.79, 0.85), vec3(0.96, 0.97, 1.0), clamp(occludedRing * 0.9, 0.0, 1.0));
+  voidCol += monoSilver * lum;
+  voidCol += vec3(1.0) * (occludedRing * 0.14);
+  voidCol = mix(voidCol, vec3(0.012, 0.013, 0.017), satBody);
+  voidCol += vec3(0.88, 0.90, 0.96) * satCrescent * 0.48;
 
-  // Fine pinpoint starfield + chromatic diffraction spikes awakened inside cursor aura
-  float s0 = starLayer(spaceUv + gradT * 0.008, 9.0, wakeEnergy, uTimeSec);
-  float s1 = starLayer(spaceUv * 1.4 - vec2(uTimeSec * 0.002, 0.0), 16.0, wakeEnergy, uTimeSec * 0.8);
-  vec3 prism = prismColor(atan(md.y, md.x) / 6.28318 + length(gradT) * 0.35 + uTimeSec * 0.04);
-  vec3 starCol = mix(vec3(0.90, 0.93, 1.0), prism, clamp(wakeEnergy * 1.15, 0.0, 0.85));
-  voidCol += starCol * (s0 * 0.30 + s1 * 0.18);
+  // Fine pinpoint starfield + restrained diffraction spikes revealed gently under cursor aura (masked out of event horizon)
+  float s0 = starLayer(spaceUv + gradT * 0.006, 10.5, wakeEnergy * 0.85, uTimeSec);
+  float s1 = starLayer(spaceUv * 1.45 - vec2(uTimeSec * 0.0015, 0.0), 18.0, wakeEnergy * 0.75, uTimeSec * 0.8);
+  vec3 prism = prismColor(atan(md.y, md.x) / 6.28318 + length(gradT) * 0.28 + uTimeSec * 0.03);
+  vec3 starCol = mix(vec3(0.90, 0.92, 0.98), prism, clamp(wakeEnergy * 0.85, 0.0, 0.65));
+  voidCol += starCol * (s0 * 0.24 + s1 * 0.14) * (1.0 - horizonMask * 0.98);
 
-  // Crisp optical cursor chromatic caustic & 45° halftone print resolution inside the wake
+  // Clean, subtle optical cursor wake & 45° micro-halftone resolution (restrained, not loud)
   mat2 R45 = mat2(0.7071, 0.7071, -0.7071, 0.7071);
   vec2 hp = (R45 * px) / 7.5;
   float htDot = smoothstep(0.30, 0.06, length(fract(hp) - 0.5));
   float wakeRim = smoothstep(0.03, 0.45, trail) * (1.0 - smoothstep(0.45, 0.95, trail));
-  vec3 auraGlow = prism * (trail * 0.11 + hoverAura * 0.14 + wakeRim * 0.12 + rings * 0.18);
+  vec3 auraGlow = prism * (trail * 0.075 + hoverAura * 0.095 + wakeRim * 0.08 + rings * 0.13);
   voidCol += auraGlow;
-  voidCol += prism * htDot * (trail * 0.09 + rings * 0.12);
+  voidCol += prism * htDot * (trail * 0.065 + rings * 0.09);
 
-  // Subtle curved lens-flare rays rotating gently right at cursor aura
+  // Subtle optical flare rays around cursor
   float rayAng = atan(md.y, md.x);
-  float flare = pow(abs(cos(rayAng * 2.0 + uTimeSec * 0.25)), 18.0) * exp(-length(md) * 7.5) * (0.04 + uForce * 0.35);
+  float flare = pow(abs(cos(rayAng * 2.0 + uTimeSec * 0.22)), 20.0) * exp(-length(md) * 8.0) * (0.025 + uForce * 0.24);
   voidCol += prism * flare;
 
   // ── 2. LIGHT ARCHIVAL PAPER MODE ──
