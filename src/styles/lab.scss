@@ -248,62 +248,322 @@
   color: var(--ink);
 }
 
-/* LAB DETAIL SANDBOX */
-.lab-detail {
-  padding-block: clamp(8rem, 15svh, 11rem) var(--s-96);
-  position: relative;
+/* LAB DETAIL FULL-STAGE PLAYGROUND (.labd, matching carterogunsola.com/lab/:slug) */
+.labd {
+  --labd-top: 6.1rem;
+  --labd-pad: var(--margin);
+  --docs-w: min(26.5rem, calc(100vw - var(--labd-pad) * 2));
+  --docs-push: calc(var(--docs-w) + var(--labd-pad));
+  position: fixed;
+  inset: var(--labd-top) 0 0 0;
   z-index: 2;
-}
-
-.lab-detail__layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.85fr);
-  gap: var(--s-32);
-  align-items: start;
-  margin-top: var(--s-28);
-}
-
-.lab-detail__canvas-wrap {
-  position: relative;
-  border-radius: var(--r-2xl);
-  border: 1px solid var(--line);
-  background: var(--card-solid);
   overflow: hidden;
-  aspect-ratio: 16 / 10;
-  box-shadow: var(--shadow-card);
 }
 
-.lab-detail__canvas {
+.labd__stage {
+  position: absolute;
+  inset-block: 0 var(--labd-pad);
+  left: var(--labd-pad);
+  right: var(--labd-pad);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  transition: left 0.55s var(--ease-out-expo), transform 0.55s var(--ease-out-expo);
+}
+
+.labd.is-docs .labd__stage {
+  left: calc(var(--labd-pad) + var(--docs-push));
+}
+
+@media (max-width: 899px) {
+  .labd.is-docs .labd__stage {
+    left: var(--labd-pad);
+    transform: translateX(var(--docs-push));
+  }
+}
+
+.labd__viewport {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.labd__canvas {
   width: 100%;
   height: 100%;
   display: block;
 }
 
-.lab-detail__panel {
-  padding: var(--s-22);
+.labd__top-meta {
+  position: absolute;
+  top: var(--s-16);
+  right: var(--s-16);
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-rule);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.labd__toggle {
+  position: absolute;
+  top: var(--s-16);
+  left: calc(var(--labd-pad) + var(--s-16));
+  z-index: 12;
+  width: var(--s-40);
+  height: var(--s-40);
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-rule);
+  color: var(--ink);
+  box-shadow: var(--chrome-shadow);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: transform 0.35s var(--ease-out-expo), background-color 0.2s;
+}
+
+.labd.is-docs .labd__toggle {
+  transform: translateX(calc(var(--docs-w) - 48px));
+}
+
+.labd__toggle:hover {
+  background: var(--seg-bg);
+}
+
+.labd__toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Collapsible Docs Sidebar */
+.labd__docs {
+  position: absolute;
+  top: 0;
+  bottom: var(--labd-pad);
+  left: var(--labd-pad);
+  width: var(--docs-w);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-xl);
+  background: var(--popover);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-modal);
+  transform: translateX(calc(-100% - var(--labd-pad) - 20px));
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.55s var(--ease-out-expo), opacity 0.35s var(--ease-out-quad);
+}
+
+.labd.is-docs .labd__docs {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.labd__docs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-8);
+  padding: var(--s-14) 56px var(--s-14) var(--s-16);
+  border-bottom: 1px solid var(--line);
+}
+
+.labd__tabs {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--r-md);
+  background: var(--fill);
+}
+
+.labd__tab {
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.labd__tab[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--seg-bg);
+}
+
+.labd__docs-body {
+  padding: var(--s-20);
+  overflow-y: auto;
+  flex: 1;
+  overscroll-behavior: contain;
+}
+
+/* Bottom Stage Nav & Parameter Bar */
+.labd__bottom {
+  position: absolute;
+  bottom: var(--s-16);
+  left: var(--s-16);
+  right: var(--s-16);
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-10);
+  pointer-events: none;
+}
+
+.labd__pillbar {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding: 5px 10px;
+  border-radius: var(--r-pill);
+  background: var(--chrome-bg);
+  border: 1px solid var(--chrome-rule);
+  box-shadow: var(--chrome-shadow);
+  backdrop-filter: blur(12px);
+}
+
+.labd__pillbtn {
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.labd__pillbtn:hover {
+  color: var(--ink);
+  background: var(--fill);
+}
+
+.labd__range {
+  width: 6.5rem;
+  accent-color: var(--accent-mint);
+}
+
+/* Dial Interactive Stage (carterogunsola.com/lab/dial style) */
+.labd-dial {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  cursor: grab;
+  overflow: hidden;
+}
+.labd-dial:active {
+  cursor: grabbing;
+}
+.labd-dial__axis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ink) 28%, transparent) 22%, transparent 72%);
+  pointer-events: none;
+}
+.labd-dial__item {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-14);
+  transform-origin: left center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.labd-dial__title {
+  font-family: var(--font-sans);
+  font-size: clamp(1.9rem, 1.3rem + 2.4vw, 3.6rem);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--track-display);
+  color: var(--ink-muted);
+  transition: color 0.22s;
+}
+.labd-dial__item.is-active .labd-dial__title {
+  color: var(--ink);
+}
+.labd-dial__card {
+  position: absolute;
+  right: clamp(2rem, 7vw, 6.5rem);
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(22rem, 32vw);
+  padding: var(--s-20);
   border-radius: var(--r-xl);
   background: var(--card);
-  background-image: var(--sheet-tex);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
 }
 
-.lab-detail__ctrl {
-  margin-top: var(--s-16);
-}
-
-.lab-detail__range {
+/* Dynamic Scrollbar Stage */
+.labd-scroll {
+  position: relative;
   width: 100%;
-  accent-color: var(--accent-mint);
-  margin-top: var(--s-6);
+  height: 100%;
+  overflow-y: auto;
+  padding: clamp(4rem, 10vh, 6rem) clamp(1.5rem, 8vw, 7rem);
+  scrollbar-width: none;
+}
+.labd-scroll::-webkit-scrollbar {
+  display: none;
+}
+.labd-scroll__rail {
+  position: absolute;
+  right: 1.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 168px;
+  border-radius: var(--r-pill);
+  background: #0c0d10;
+  border: 1px solid var(--chrome-rule);
+  box-shadow: var(--chrome-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  z-index: 6;
+}
+.labd-scroll__thumb {
+  position: absolute;
+  left: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  pointer-events: none;
 }
 
 @media (max-width: 60rem) {
-  .lab__preview {
+  .lab__preview,
+  .labd-dial__card {
     display: none;
   }
-  .lab-detail__layout {
-    grid-template-columns: 1fr;
+  .labd__top-meta {
+    display: none;
   }
 }
 
